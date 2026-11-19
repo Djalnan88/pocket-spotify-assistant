@@ -6,7 +6,8 @@ YEAR_RE = re.compile(r"(?<!\d)((?:19|20|21)\d{2})\s*년?")
 REQUEST_END_RE = re.compile(
     r"(?:플레이리스트|플레이 리스트|플리|셋리스트|세트리스트|"
     r"목록|만들어(?:줘|주세요)?|생성해(?:줘|주세요)?|"
-    r"추가해(?:줘|주세요)?|부탁해(?:요)?|해줘|해주세요).*$",
+    r"추가해(?:줘|주세요)?|부탁해(?:요)?|해줘|해주세요|"
+    r"playlist|play list|setlist|make(?: me)?|create(?: me)?).*$",
     re.IGNORECASE,
 )
 ARTIST_SPLIT_RE = re.compile(
