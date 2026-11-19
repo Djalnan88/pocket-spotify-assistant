@@ -100,24 +100,33 @@ async def _find_festival_setlist(artist: str, festival_name: str, year: int | No
     # First try setlist.fm's venue filter; then broaden to the artist/year and
     # verify the festival against the returned venue/festival metadata.
     searches = [
-        {**base_params, "venueName": festival_name},
+        {**base_params, "venueName": festival_name, "p": 1},
         base_params,
     ]
     seen: set[str] = set()
-    for params in searches:
-        try:
-            result = await setlist_get("/search/setlists", params)
-        except HTTPException as exc:
-            if exc.status_code == 404:
-                continue
-            raise
-        for item in _as_setlist_list(result.get("setlist")):
-            item_id = str(item.get("id") or "")
-            if not item_id or item_id in seen:
-                continue
-            seen.add(item_id)
-            if _belongs_to_festival(item, festival_name):
-                return item
+    for search_index, search_params in enumerate(searches):
+        # A venue-filtered search is usually narrow; the broader artist search
+        # checks several pages so a festival appearance is not hidden by other gigs.
+        page_limit = 1 if search_index == 0 else 5
+        for page in range(1, page_limit + 1):
+            params = {**search_params, "p": page}
+            try:
+                result = await setlist_get("/search/setlists", params)
+            except HTTPException as exc:
+                if exc.status_code == 404:
+                    break
+                raise
+            items = _as_setlist_list(result.get("setlist"))
+            for item in items:
+                item_id = str(item.get("id") or "")
+                if not item_id or item_id in seen:
+                    continue
+                seen.add(item_id)
+                if _belongs_to_festival(item, festival_name):
+                    return item
+            total = int(result.get("total") or 0)
+            if not items or page * len(items) >= total:
+                break
     return None
 
 
