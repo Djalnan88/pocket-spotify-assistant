@@ -4,7 +4,7 @@ from fastapi import FastAPI\nfrom fastapi.responses import FileResponse\nfrom fa
 
 from server.config import get_settings
 from server.spotify.auth import router as auth_router
-from server.spotify.routes import router as spotify_router
+from server.spotify.routes import router as spotify_router\nfrom server.setlist.routes import router as setlist_router
 
 settings = get_settings()
 
@@ -15,7 +15,7 @@ app = FastAPI(
 )
 
 app.include_router(auth_router)
-app.include_router(spotify_router)\n\nSTATIC_DIR = Path(__file__).resolve().parent.parent / "static"\napp.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+app.include_router(spotify_router)\napp.include_router(setlist_router)\n\nSTATIC_DIR = Path(__file__).resolve().parent.parent / "static"\napp.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
 @app.get("/health", tags=["system"])
