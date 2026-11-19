@@ -10,6 +10,7 @@ from server.setlist.client import setlist_get
 from server.setlist.matcher import match_song
 from server.setlist.parser import extract_songs, summarize_setlist
 from server.setlist.nl_parser import parse_festival_request
+from server.setlist.festival_matcher import festival_search_names, normalize_name, score_festival_match
 
 router = APIRouter(prefix="/setlists", tags=["setlists"])
 
@@ -86,39 +87,30 @@ def _as_setlist_list(value: Any) -> list[dict[str, Any]]:
 
 
 def _normalise_name(value: str) -> str:
-    return re.sub(r"[^a-z0-9가-힣]", "", value.casefold())
+    """Backward-compatible helper used by existing tests."""
+    return normalize_name(value)
 
 
 def _belongs_to_festival(item: dict[str, Any], festival_name: str) -> bool:
-    wanted = _normalise_name(festival_name)
-    venue = item.get("venue") or {}
-    festival = item.get("festival") or {}
-    festival_value = festival.get("name", "") if isinstance(festival, dict) else str(festival)
-    candidates = [venue.get("name", ""), festival_value]
-    for candidate in candidates:
-        actual = _normalise_name(str(candidate))
-        if actual and (wanted in actual or actual in wanted):
-            return True
-    return False
+    return score_festival_match(item, festival_name) >= 0.86
 
 
 async def _find_festival_setlist(artist: str, festival_name: str, year: int | None):
-    """Find an artist's setlist at a festival, without relying on timetable data."""
+    """Find the strongest festival match using aliases, metadata and conservative scoring."""
     base_params: dict[str, Any] = {"artistName": artist, "p": 1}
     if year:
         base_params["year"] = year
 
-    # First try setlist.fm's venue filter; then broaden to the artist/year and
-    # verify the festival against the returned venue/festival metadata.
-    searches = [
-        {**base_params, "venueName": festival_name, "p": 1},
-        base_params,
+    # Search known spellings as venue names first, then broaden by artist/year.
+    search_params_list = [
+        {**base_params, "venueName": name}
+        for name in festival_search_names(festival_name)
     ]
-    seen: set[str] = set()
-    for search_index, search_params in enumerate(searches):
-        # A venue-filtered search is usually narrow; the broader artist search
-        # checks several pages so a festival appearance is not hidden by other gigs.
-        page_limit = 1 if search_index == 0 else 5
+    search_params_list.append(base_params)
+
+    candidates: dict[str, dict[str, Any]] = {}
+    for search_index, search_params in enumerate(search_params_list):
+        page_limit = 1 if search_index < len(search_params_list) - 1 else 5
         for page in range(1, page_limit + 1):
             params = {**search_params, "p": page}
             try:
@@ -130,16 +122,31 @@ async def _find_festival_setlist(artist: str, festival_name: str, year: int | No
             items = _as_setlist_list(result.get("setlist"))
             for item in items:
                 item_id = str(item.get("id") or "")
-                if not item_id or item_id in seen:
+                if not item_id:
                     continue
-                seen.add(item_id)
-                if _belongs_to_festival(item, festival_name):
-                    return item
+                score = score_festival_match(item, festival_name)
+                if score >= 0.86:
+                    previous = candidates.get(item_id)
+                    if previous is None or score > previous["_festival_score"]:
+                        candidates[item_id] = {**item, "_festival_score": score}
             total = int(result.get("total") or 0)
             if not items or page * len(items) >= total:
                 break
-    return None
 
+    if not candidates:
+        return None
+    # Highest confidence first; event date is only a stable tie-breaker.
+    ranked = sorted(
+        candidates.values(),
+        key=lambda item: (
+            item["_festival_score"],
+            str(item.get("eventDate") or ""),
+        ),
+        reverse=True,
+    )
+    best = dict(ranked[0])
+    best.pop("_festival_score", None)
+    return best
 
 @router.post("/festival/by-artists/preview")
 async def preview_festival_by_artists(request: Request, payload: FestivalArtistsRequest):
