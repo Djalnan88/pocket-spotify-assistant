@@ -4,11 +4,13 @@
 
 ## 현재 구현
 
-- FastAPI 기본 서버
-- Spotify OAuth 2.0 Authorization Code 인증
+- FastAPI 서버 및 Spotify OAuth 2.0 Authorization Code 인증
 - OAuth state 검증 및 access token 자동 갱신
-- 연결 상태 확인 및 Spotify 계정 프로필 확인
-- 실제 플레이리스트 변경은 아직 구현 전이며, 사용자 승인 단계를 거쳐 추가할 예정입니다.
+- Spotify 계정 프로필 및 연결 상태 확인
+- Spotify 트랙 검색 (현재 API 정책에 맞춰 요청당 최대 10개)
+- 플레이리스트 초안 검증/미리보기 API
+- 명시적인 승인 요청 후 비공개 플레이리스트 생성 및 곡 추가
+- 곡 순서 유지, 최대 500곡 입력 및 100곡 단위 Spotify API 요청
 
 ## Spotify 앱 설정
 
@@ -21,7 +23,7 @@
 
 5. 저장한 뒤 앱의 Client ID와 Client Secret을 확인합니다.
 
-Spotify의 Redirect URI는 앱 설정과 인증 요청에서 정확히 일치해야 합니다. 로컬 개발에는 `localhost` 대신 `127.0.0.1`을 사용합니다.
+Spotify의 Redirect URI는 앱 설정과 인증 요청에서 정확히 일치해야 합니다.
 
 ## 로컬 실행
 
@@ -57,28 +59,60 @@ Spotify의 Redirect URI는 앱 설정과 인증 요청에서 정확히 일치해
    ```
 
 6. 브라우저에서 `http://127.0.0.1:8000/auth/login`을 열고 Spotify 접근을 승인합니다.
-7. 연결 확인:
-   - `http://127.0.0.1:8000/auth/status`
-   - `http://127.0.0.1:8000/spotify/me`
-   - `http://127.0.0.1:8000/docs`
+7. `http://127.0.0.1:8000/docs`에서 API를 확인합니다.
+
+## 주요 API
+
+| Method | Path | 설명 |
+|---|---|---|
+| GET | `/health` | 서버 상태 |
+| GET | `/auth/login` | Spotify 로그인 시작 |
+| GET | `/auth/callback` | OAuth 콜백 |
+| GET | `/auth/status` | 로그인 상태 |
+| POST | `/auth/logout` | 로그아웃 |
+| GET | `/spotify/me` | 연결 계정 확인 |
+| GET | `/spotify/search?q=검색어` | 곡 검색 |
+| POST | `/spotify/playlists/preview` | 초안 검증 및 미리보기 (Spotify 변경 없음) |
+| POST | `/spotify/playlists/confirm` | 최종 승인 및 비공개 플레이리스트 생성 |
+
+### 미리보기/승인 흐름
+
+먼저 `POST /spotify/playlists/preview`에 플레이리스트 이름, 설명, 곡 URI 목록을 보냅니다. 이 요청은 초안을 검증하고 미리보기만 반환하며 Spotify 계정을 변경하지 않습니다.
+
+사용자가 곡과 순서를 확인한 뒤 같은 내용을 `POST /spotify/playlists/confirm`으로 보내면 실제 플레이리스트가 생성됩니다. **confirm 호출 자체가 최종 승인 행위**이므로 UI에서는 확인 버튼과 연결해야 합니다.
+
+요청 예시:
+
+```json
+{
+  "name": "My Setlist",
+  "description": "Songs in performance order",
+  "tracks": [
+    {
+      "uri": "spotify:track:4iV5W9uYEdYUVa79Axb7Rh",
+      "name": "Track title",
+      "artist_names": "Artist"
+    }
+  ]
+}
+```
 
 ## 요청 권한
 
-초기 버전은 아래 권한만 요청합니다.
-
-- `user-read-private`: 연결된 계정의 기본 프로필 확인
-- `playlist-modify-private`: 추후 비공개 플레이리스트 생성 및 수정
+- `user-read-private`: 연결 계정의 기본 프로필 확인
+- `playlist-modify-private`: 비공개 플레이리스트 생성 및 수정
 
 ## 보안 및 현재 제한
 
 - 실제 `.env`, Client Secret, access token, refresh token은 절대 Git에 올리지 않습니다.
 - 토큰은 현재 개발용 단일 프로세스 메모리에만 저장됩니다. 서버 재시작 시 다시 로그인해야 합니다.
 - 이 메모리 저장 방식은 공개 배포용이 아닙니다. 배포 전에는 암호화된 영속 저장소, HTTPS, secure cookie, CSRF/세션 정책을 적용해야 합니다.
-- Spotify 계정 변경 작업은 별도 미리보기와 사용자 승인 절차가 구현된 뒤에만 수행합니다.
+- 플레이리스트 생성 도중 Spotify가 요청을 거부하면 이미 빈 플레이리스트가 만들어졌을 수 있습니다. 재시도 전에 Spotify 계정을 확인해 중복 생성을 피해야 합니다.
+- 로컬 OAuth 쿠키 설정은 개발용 HTTP에 맞춰져 있습니다. 공개 배포 시 HTTPS와 secure cookie 설정이 필수입니다.
 
 ## 다음 단계
 
-1. Spotify 트랙 검색
-2. 검색 결과 미리보기 및 선택
-3. 사용자 승인 후 비공개 플레이리스트 생성
-4. 셋리스트 및 페스티벌 모드
+1. 검색 결과를 UI에서 선택하고 순서 변경/삭제하는 기능
+2. 셋리스트 및 페스티벌 타임테이블 수집
+3. 자동 곡 매칭 및 누락곡 보고
+4. MCP 연결 및 배포 구조 검토
