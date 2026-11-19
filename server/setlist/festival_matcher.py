@@ -78,7 +78,7 @@ def score_festival_match(item: dict, requested_name: str) -> float:
             score = 1.0
         elif requested in candidate or candidate in requested:
             shorter = min(len(requested), len(candidate))
-            score = 0.88 if shorter >= 6 else 0.0
+            score = 0.88 if shorter >= 8 else 0.0
         else:
             similarity = SequenceMatcher(None, requested, candidate).ratio()
             # Token overlap is intentionally not enough on its own.
