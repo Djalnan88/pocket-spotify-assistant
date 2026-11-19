@@ -33,6 +33,13 @@ def test_parse_deduplicates_without_reordering():
     assert result["artists"] == ["잔나비", "실리카겔"]
 
 
+def test_parse_possessive_particle_before_playlist():
+    result = parse_festival_request(
+        "펜타포트에서 잔나비, 실리카겔의 플레이리스트 만들어줘"
+    )
+    assert result["artists"] == ["잔나비", "실리카겔"]
+
+
 def test_missing_festival_marker_requests_clarification():
     result = parse_festival_request("잔나비랑 실리카겔 플레이리스트 만들어줘")
     assert result["ok"] is False
