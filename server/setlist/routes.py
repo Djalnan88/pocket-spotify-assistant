@@ -17,7 +17,7 @@ async def search_setlists(
     artist: str | None = Query(None, min_length=1, max_length=100),
     city: str | None = Query(None, min_length=1, max_length=80),
     venue: str | None = Query(None, min_length=1, max_length=100),
-    date: str | None = Query(None, pattern=r"^\\d{2}-\\d{2}-\\d{4}$"),
+    date: str | None = Query(None, pattern=r"^\d{2}-\d{2}-\d{4}$"),
     year: int | None = Query(None, ge=1950, le=2100),
     page: int = Query(1, ge=1, le=20),
 ):
