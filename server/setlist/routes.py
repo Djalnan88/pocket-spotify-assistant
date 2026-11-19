@@ -1,4 +1,5 @@
-"""Concert and festival setlist endpoints."""
+"""Concert, festival timetable, and setlist endpoints."""
+import re
 from datetime import datetime
 from typing import Any
 
@@ -25,11 +26,16 @@ async def search_setlists(
     if not any([artist, city, venue, date, year]):
         raise HTTPException(status_code=422, detail="Provide at least one search filter.")
     params: dict[str, Any] = {"p": page}
-    if artist: params["artistName"] = artist
-    if city: params["cityName"] = city
-    if venue: params["venueName"] = venue
-    if date: params["date"] = date
-    if year: params["year"] = year
+    if artist:
+        params["artistName"] = artist
+    if city:
+        params["cityName"] = city
+    if venue:
+        params["venueName"] = venue
+    if date:
+        params["date"] = date
+    if year:
+        params["year"] = year
     result = await setlist_get("/search/setlists", params)
     items = result.get("setlist") or []
     return {
@@ -54,6 +60,62 @@ async def get_setlist(setlist_id: str):
     }
 
 
+class TimetableLine(BaseModel):
+    time: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    stage: str = Field(min_length=1, max_length=80)
+    artist: str = Field(min_length=1, max_length=120)
+
+
+class TimetableParseRequest(BaseModel):
+    festival_name: str = Field(min_length=1, max_length=120)
+    date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    timezone: str = Field(default="Asia/Seoul", max_length=64)
+    text: str = Field(min_length=1, max_length=30000)
+
+
+def parse_timetable_text(raw: str) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
+    """Parse one performance per line: HH:MM | Stage | Artist."""
+    entries: list[dict[str, str]] = []
+    rejected: list[dict[str, str]] = []
+    for line_number, raw_line in enumerate(raw.splitlines(), start=1):
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = [part.strip() for part in re.split(r"\s*[|\t]\s*", line, maxsplit=2)]
+        if len(parts) != 3:
+            rejected.append({"line": str(line_number), "text": line, "reason": "Use HH:MM | Stage | Artist"})
+            continue
+        time_value, stage, artist = parts
+        if not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", time_value):
+            rejected.append({"line": str(line_number), "text": line, "reason": "Invalid 24-hour time"})
+            continue
+        if not stage or not artist:
+            rejected.append({"line": str(line_number), "text": line, "reason": "Stage and artist are required"})
+            continue
+        entries.append({"time": time_value, "stage": stage, "artist": artist})
+    entries.sort(key=lambda item: item["time"])
+    return entries, rejected
+
+
+@router.post("/festival/timetable/parse")
+async def parse_festival_timetable(payload: TimetableParseRequest):
+    """Parse pasted official timetable text without fetching arbitrary URLs."""
+    try:
+        datetime.strptime(payload.date, "%Y-%m-%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Invalid festival date.") from exc
+    entries, rejected = parse_timetable_text(payload.text)
+    return {
+        "festival_name": payload.festival_name,
+        "date": payload.date,
+        "timezone": payload.timezone,
+        "performances": entries,
+        "rejected_lines": rejected,
+        "accepted_count": len(entries),
+        "source_note": "Parsed from user-provided timetable text. Verify it against the festival's official schedule.",
+    }
+
+
 class FestivalPerformance(BaseModel):
     setlist_id: str = Field(min_length=1, max_length=32)
     start_time: datetime
@@ -75,43 +137,39 @@ class FestivalPreviewRequest(BaseModel):
 
 @router.post("/festival/preview")
 async def preview_festival(request: Request, payload: FestivalPreviewRequest):
-    """Combine selected artist setlists in verified schedule order and match songs."""
-    included = [p for p in payload.performances if p.include]
+    """Combine selected artist setlists in schedule order and match Spotify tracks."""
+    included = [performance for performance in payload.performances if performance.include]
     if not included:
         raise HTTPException(status_code=422, detail="Select at least one performance.")
 
-    # Fetch sequentially to avoid bursting setlist.fm's API.
     schedule = []
     for performance in included:
         item = await setlist_get(f"/setlist/{performance.setlist_id}")
-        summary = summarize_setlist(item)
         schedule.append({
             "start_time": performance.start_time,
             "stage": performance.stage,
             "setlist": item,
-            "summary": summary,
+            "summary": summarize_setlist(item),
         })
 
     schedule.sort(key=lambda row: row["start_time"])
     conflicts = []
-    for index in range(1, len(schedule)):
-        if schedule[index]["start_time"] == schedule[index - 1]["start_time"]:
-            conflicts.append({
-                "start_time": schedule[index]["start_time"].isoformat(),
-                "performances": [
-                    schedule[index - 1]["summary"]["artist"],
-                    schedule[index]["summary"]["artist"],
-                ],
-            })
+    by_time: dict[datetime, list[str]] = {}
+    for performance in schedule:
+        by_time.setdefault(performance["start_time"], []).append(
+            performance["summary"].get("artist") or "Unknown artist"
+        )
+    for start_time, artists in by_time.items():
+        if len(artists) > 1:
+            conflicts.append({"start_time": start_time.isoformat(), "performances": artists})
 
     matched, missing, review = [], [], []
     ordered_performances = []
     for performance in schedule:
         summary = performance["summary"]
         artist = summary.get("artist") or ""
-        songs = extract_songs(performance["setlist"])
         performance_songs = []
-        for song in songs:
+        for song in extract_songs(performance["setlist"]):
             result = await match_song(request, song["title"], artist)
             record = {
                 **song,
@@ -123,13 +181,13 @@ async def preview_festival(request: Request, payload: FestivalPreviewRequest):
             if result["status"] == "matched":
                 entry = {**record, **result["track"], "match_score": result["score"], "status": "matched"}
                 matched.append(entry)
-                performance_songs.append(entry)
             elif result["status"] == "review":
                 entry = {**record, "candidate": result["candidate"], "match_score": result["score"], "status": "review"}
                 review.append(entry)
-                performance_songs.append(entry)
             else:
-                entry = {**record, "status": "missing"}\n                missing.append(entry)\n                performance_songs.append(entry)
+                entry = {**record, "status": "missing"}
+                missing.append(entry)
+            performance_songs.append(entry)
         ordered_performances.append({
             "artist": artist,
             "stage": performance["stage"],
@@ -148,5 +206,5 @@ async def preview_festival(request: Request, payload: FestivalPreviewRequest):
         "conflicts": conflicts,
         "playlist_track_uris": [track["uri"] for track in matched],
         "attribution": "https://www.setlist.fm/",
-        "note": "Only high-confidence Spotify matches are included in playlist_track_uris. Review candidates and missing songs before approval.",
+        "note": "Only high-confidence matches are included. Review candidates and missing songs before approval.",
     }
