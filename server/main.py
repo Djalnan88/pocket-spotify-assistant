@@ -1,6 +1,6 @@
 """FastAPI application entrypoint."""
 
-from fastapi import FastAPI
+from fastapi import FastAPI\nfrom fastapi.responses import FileResponse\nfrom fastapi.staticfiles import StaticFiles\nfrom pathlib import Path
 
 from server.config import get_settings
 from server.spotify.auth import router as auth_router
@@ -15,7 +15,7 @@ app = FastAPI(
 )
 
 app.include_router(auth_router)
-app.include_router(spotify_router)
+app.include_router(spotify_router)\n\nSTATIC_DIR = Path(__file__).resolve().parent.parent / "static"\napp.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
 @app.get("/health", tags=["system"])
