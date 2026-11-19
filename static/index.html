@@ -70,6 +70,17 @@
     <div class="preview" style="margin-top:14px">
       <strong>페스티벌 타임테이블</strong>
       <p class="status">검색 결과에서 공연을 선택한 뒤 실제 시작 시간과 무대를 입력하세요. 날짜와 시간은 브라우저의 현지 시간대로 해석됩니다.</p>
+      <div class="field">
+        <label for="timetableText">공식 타임테이블 텍스트 붙여넣기</label>
+        <textarea id="timetableText" rows="6" style="width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:12px;border-radius:9px;font:inherit" placeholder="18:00 | Main Stage | Artist A&#10;19:20 | Sub Stage | Artist B"></textarea>
+        <p class="status">한 줄에 <code>시작시간 | 무대 | 아티스트</code> 형식으로 입력하세요. 공식 웹사이트의 일정표를 복사해 정리하면 됩니다.</p>
+        <div class="row wrap">
+          <input id="timetableDate" type="date" style="max-width:180px">
+          <button id="parseTimetableBtn" class="secondary" type="button">일정표 읽기</button>
+        </div>
+        <p id="timetableStatus" class="status" aria-live="polite"></p>
+        <div id="timetableParsed"></div>
+      </div>
       <div id="festivalSchedule"><div class="empty">선택된 공연이 없습니다.</div></div>
       <div class="row wrap">
         <input id="festivalName" class="grow" placeholder="페스티벌/공연 이름" maxlength="120">
@@ -190,6 +201,50 @@ async function loadStatus() {
 }
 $("playlistName").addEventListener("input",()=>{previewReady=false;previewSnapshot="";$("previewArea").replaceChildren();});\n$("playlistDescription").addEventListener("input",()=>{previewReady=false;previewSnapshot="";$("previewArea").replaceChildren();});\n
 const festivalSelections = [];
+let parsedTimetable = [];
+$("parseTimetableBtn").onclick=async()=>{
+  const raw=$("timetableText").value.trim();
+  const date=$("timetableDate").value;
+  if(!raw||!date){setStatus("timetableStatus","타임테이블 텍스트와 날짜를 입력해 주세요.","error");return;}
+  $("parseTimetableBtn").disabled=true;
+  try{
+    const data=await api("/setlists/festival/timetable/parse",{method:"POST",body:JSON.stringify({
+      festival_name:$("festivalName").value.trim()||"Festival",
+      date,
+      timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||"Asia/Seoul",
+      text:raw
+    })});
+    parsedTimetable=data.performances;
+    const root=$("timetableParsed");root.replaceChildren();
+    const summary=document.createElement("p");
+    summary.textContent="일정 "+data.accepted_count+"개 인식"+(data.rejected_lines.length?" · 인식 실패 "+data.rejected_lines.length+"줄":"");
+    root.append(summary);
+    data.performances.forEach((p)=>{
+      const line=document.createElement("p");line.className="track-meta";
+      line.textContent=p.time+" · "+p.stage+" · "+p.artist;root.append(line);
+    });
+    data.rejected_lines.forEach((p)=>{
+      const line=document.createElement("p");line.className="status error";
+      line.textContent="줄 "+p.line+": "+p.reason+" ("+p.text+")";root.append(line);
+    });
+    const apply=document.createElement("button");apply.textContent="인식된 일정을 공연 검색에 활용";
+    apply.onclick=()=>{
+      const existing=new Set(festivalSelections.map(p=>p.artist.toLowerCase()+"|"+p.event_date));
+      const added=[];
+      data.performances.forEach(p=>{
+        if(!existing.has(p.artist.toLowerCase()+"|"+date)){
+          added.push({artist:p.artist,event_date:date,venue:p.stage,city:"",country:"",song_count:null,setlist_id:null,localStart:date+"T"+p.time,stage:p.stage,include:true});
+        }
+      });
+      // These are schedule rows, not setlist.fm IDs; search each artist to attach a real setlist.
+      window.alert("일정 "+added.length+"개를 인식했습니다. 각 아티스트를 setlist.fm에서 검색해 해당 공연을 선택하면 셋리스트 ID와 연결할 수 있습니다. 현재 버전은 일정만으로 setlist ID를 추측하지 않습니다.");
+    };
+    root.append(apply);
+    setStatus("timetableStatus","일정표를 읽었습니다. 추출 결과를 공식 시간표와 대조해 주세요.","ok");
+  }catch(err){setStatus("timetableStatus",err.message,"error");}
+  finally{$("parseTimetableBtn").disabled=false;}
+};
+
 function renderFestivalSchedule() {
   const root=$("festivalSchedule"); root.replaceChildren();
   if(!festivalSelections.length){root.innerHTML='<div class="empty">선택된 공연이 없습니다.</div>';return;}
