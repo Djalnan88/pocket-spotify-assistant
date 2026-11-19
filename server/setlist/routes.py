@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, field_validator
 from server.setlist.client import setlist_get
 from server.setlist.matcher import match_song
 from server.setlist.parser import extract_songs, summarize_setlist
+from server.setlist.nl_parser import parse_festival_request
 
 router = APIRouter(prefix="/setlists", tags=["setlists"])
 
@@ -58,6 +59,16 @@ async def get_setlist(setlist_id: str):
         "source_url": item.get("url") or "https://www.setlist.fm/",
         "attribution": "https://www.setlist.fm/",
     }
+
+
+class NaturalFestivalRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=1000)
+
+
+@router.post("/festival/parse-request")
+async def parse_natural_festival_request(payload: NaturalFestivalRequest):
+    """Parse a Korean festival playlist request using deterministic rules."""
+    return parse_festival_request(payload.text)
 
 
 class FestivalArtistsRequest(BaseModel):
