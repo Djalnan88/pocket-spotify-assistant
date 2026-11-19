@@ -211,7 +211,7 @@ $("parseFestivalRequestBtn").onclick=async()=>{
     if(!parsed.ok)throw new Error(parsed.error||"요청을 해석하지 못했습니다.");
     $("festivalName").value=parsed.festival_name;
     $("festivalYear").value=parsed.year||"";
-    $("festivalArtists").value=parsed.artists.join("\\n");
+    $("festivalArtists").value=parsed.artists.join("\n");
     setStatus("festivalParseStatus",
       "해석 결과: "+parsed.festival_name+(parsed.year?" · "+parsed.year+"년":"")+" · "+parsed.artists.join(" → ")+" (규칙 기반)",
       "ok");
