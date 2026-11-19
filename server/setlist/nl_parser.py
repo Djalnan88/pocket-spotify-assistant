@@ -41,7 +41,7 @@ def parse_festival_request(text: str) -> dict:
     artist_text = marker_match.group(2).strip()
     festival_name = re.sub(r"^(?:올해|이번|다가오는)\s*", "", festival_name)
     artist_text = REQUEST_END_RE.sub("", artist_text).strip(" ,.!?。")
-    artist_text = re.sub(r"\s*(?:순서대로|순서로)$", "", artist_text).strip()
+    artist_text = re.sub(r"\s*(?:순서대로|순서로|의)$", "", artist_text).strip()
 
     # Remove polite/request lead-ins while preserving the user-provided order.
     artist_text = re.sub(r"^(?:라인업은|아티스트는|출연진은|공연하는)\s*", "", artist_text)
