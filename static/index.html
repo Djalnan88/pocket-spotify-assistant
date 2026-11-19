@@ -196,7 +196,7 @@ $("playlistDescription").addEventListener("input",()=>{previewReady=false;previe
 $("festivalPreviewBtn").onclick=async()=>{
   const festivalName=$("festivalName").value.trim();
   const rawArtists=$("festivalArtists").value.trim();
-  const artists=rawArtists.split(/[\\n,，]+/).map(value=>value.trim()).filter(Boolean);
+  const artists=rawArtists.split(/[\n,，]+/).map(value=>value.trim()).filter(Boolean);
   const yearValue=$("festivalYear").value.trim();
   if(!festivalName||!artists.length){
     setStatus("festivalStatus","페스티벌 이름과 아티스트를 입력해 주세요.","error");return;
