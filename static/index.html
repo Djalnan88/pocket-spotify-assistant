@@ -91,12 +91,14 @@
     </div>
     <p class="status">데이터 제공: <a href="https://www.setlist.fm/" target="_blank" rel="noopener">setlist.fm</a>. 셋리스트 데이터는 출처 링크와 함께 표시됩니다.</p>
   </section>
-\n  <p class="status">현재 버전은 비공개 플레이리스트만 생성합니다. 실제 Spotify 변경은 마지막 확인 버튼을 누른 뒤에만 발생합니다.</p>
+
+  <p class="status">현재 버전은 비공개 플레이리스트만 생성합니다. 실제 Spotify 변경은 마지막 확인 버튼을 누른 뒤에만 발생합니다.</p>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
 let selected = [];
-let previewReady = false;\nlet previewSnapshot = "";
+let previewReady = false;
+let previewSnapshot = "";
 const fmtDuration = (ms) => {
   const s = Math.floor((ms || 0) / 1000);
   return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
@@ -199,7 +201,9 @@ async function loadStatus() {
     else {setStatus("accountStatus","Spotify 미연결 — 곡 검색 전에 계정을 연결해 주세요.");}
   } catch(err){setStatus("accountStatus","연결 상태를 확인할 수 없습니다.","error");}
 }
-$("playlistName").addEventListener("input",()=>{previewReady=false;previewSnapshot="";$("previewArea").replaceChildren();});\n$("playlistDescription").addEventListener("input",()=>{previewReady=false;previewSnapshot="";$("previewArea").replaceChildren();});\n
+$("playlistName").addEventListener("input",()=>{previewReady=false;previewSnapshot="";$("previewArea").replaceChildren();});
+$("playlistDescription").addEventListener("input",()=>{previewReady=false;previewSnapshot="";$("previewArea").replaceChildren();});
+
 const festivalSelections = [];
 let parsedTimetable = [];
 $("parseTimetableBtn").onclick=async()=>{
@@ -280,7 +284,7 @@ $("setlistSearchForm").onsubmit=async(e)=>{
       const meta=document.createElement("div"); meta.className="track-meta"; meta.textContent=[item.venue,item.city,item.country,item.song_count+"곡"].filter(Boolean).join(" · ");
       info.append(title,meta);
       const add=document.createElement("button"); add.className="ghost"; add.textContent=festivalSelections.some(p=>p.setlist_id===item.id)?"추가됨":"일정에 추가"; add.disabled=festivalSelections.some(p=>p.setlist_id===item.id);
-      add.onclick=()=>{festivalSelections.push({...item,setlist_id:item.id,localStart:"",stage:"",include:true});renderFestivalSchedule();add.disabled=true;add.textContent="추가됨";};
+      add.onclick=()=>{const schedule=parsedTimetable.find(p=>p.artist.toLowerCase()===String(item.artist||"").toLowerCase());const date=$("timetableDate").value;const localStart=schedule&&date?date+"T"+schedule.time:"";festivalSelections.push({...item,setlist_id:item.id,localStart,stage:schedule?.stage||"",include:true});renderFestivalSchedule();add.disabled=true;add.textContent="추가됨";};
       row.append(info,add); root.append(row);
     });
     setStatus("setlistSearchStatus",data.total+"개 공연 검색됨 · 출처: setlist.fm","ok");
@@ -316,7 +320,8 @@ $("festivalPreviewBtn").onclick=async()=>{
   }catch(err){setStatus("festivalStatus",err.message,"error");}
   finally{$("festivalPreviewBtn").disabled=false;}
 };
-\nloadStatus();
+
+loadStatus();
 </script>
 </body>
 </html>
