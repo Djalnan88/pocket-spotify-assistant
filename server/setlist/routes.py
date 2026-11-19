@@ -121,15 +121,15 @@ async def preview_festival(request: Request, payload: FestivalPreviewRequest):
                 "setlist_url": summary.get("url"),
             }
             if result["status"] == "matched":
-                entry = {**record, **result["track"], "match_score": result["score"]}
+                entry = {**record, **result["track"], "match_score": result["score"], "status": "matched"}
                 matched.append(entry)
                 performance_songs.append(entry)
             elif result["status"] == "review":
-                entry = {**record, "candidate": result["candidate"], "match_score": result["score"]}
+                entry = {**record, "candidate": result["candidate"], "match_score": result["score"], "status": "review"}
                 review.append(entry)
                 performance_songs.append(entry)
             else:
-                missing.append(record)
+                entry = {**record, "status": "missing"}\n                missing.append(entry)\n                performance_songs.append(entry)
         ordered_performances.append({
             "artist": artist,
             "stage": performance["stage"],
