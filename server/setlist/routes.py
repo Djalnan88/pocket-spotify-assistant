@@ -60,6 +60,134 @@ async def get_setlist(setlist_id: str):
     }
 
 
+class FestivalArtistsRequest(BaseModel):
+    festival_name: str = Field(min_length=1, max_length=120)
+    artists: list[str] = Field(min_length=1, max_length=30)
+    year: int | None = Field(default=None, ge=1950, le=2100)
+
+
+def _as_setlist_list(value: Any) -> list[dict[str, Any]]:
+    if isinstance(value, list):
+        return value
+    if isinstance(value, dict):
+        return [value]
+    return []
+
+
+def _normalise_name(value: str) -> str:
+    return re.sub(r"[^a-z0-9가-힣]", "", value.casefold())
+
+
+def _belongs_to_festival(item: dict[str, Any], festival_name: str) -> bool:
+    wanted = _normalise_name(festival_name)
+    venue = item.get("venue") or {}
+    festival = item.get("festival") or {}
+    festival_value = festival.get("name", "") if isinstance(festival, dict) else str(festival)
+    candidates = [venue.get("name", ""), festival_value]
+    for candidate in candidates:
+        actual = _normalise_name(str(candidate))
+        if actual and (wanted in actual or actual in wanted):
+            return True
+    return False
+
+
+async def _find_festival_setlist(artist: str, festival_name: str, year: int | None):
+    """Find an artist's setlist at a festival, without relying on timetable data."""
+    base_params: dict[str, Any] = {"artistName": artist, "p": 1}
+    if year:
+        base_params["year"] = year
+
+    # First try setlist.fm's venue filter; then broaden to the artist/year and
+    # verify the festival against the returned venue/festival metadata.
+    searches = [
+        {**base_params, "venueName": festival_name},
+        base_params,
+    ]
+    seen: set[str] = set()
+    for params in searches:
+        try:
+            result = await setlist_get("/search/setlists", params)
+        except HTTPException as exc:
+            if exc.status_code == 404:
+                continue
+            raise
+        for item in _as_setlist_list(result.get("setlist")):
+            item_id = str(item.get("id") or "")
+            if not item_id or item_id in seen:
+                continue
+            seen.add(item_id)
+            if _belongs_to_festival(item, festival_name):
+                return item
+    return None
+
+
+@router.post("/festival/by-artists/preview")
+async def preview_festival_by_artists(request: Request, payload: FestivalArtistsRequest):
+    """Build a festival playlist in the exact artist order supplied by the user."""
+    artists = [artist.strip() for artist in payload.artists if artist.strip()]
+    if not artists:
+        raise HTTPException(status_code=422, detail="Provide at least one artist name.")
+
+    matched, missing_tracks, review = [], [], []
+    performances = []
+    missing_artists = []
+
+    for artist in artists:
+        setlist = await _find_festival_setlist(artist, payload.festival_name, payload.year)
+        if not setlist:
+            missing_artists.append({
+                "artist": artist,
+                "status": "setlist_not_found",
+                "message": "setlist.fm에 해당 페스티벌 공연 셋리스트가 등록되어 있지 않거나 확인할 수 없습니다.",
+            })
+            performances.append({
+                "artist": artist,
+                "status": "setlist_not_found",
+                "songs": [],
+                "setlist_url": None,
+            })
+            continue
+
+        summary = summarize_setlist(setlist)
+        songs = []
+        for song in extract_songs(setlist):
+            result = await match_song(request, song["title"], artist)
+            record = {**song, "artist": artist, "setlist_url": summary.get("url")}
+            if result["status"] == "matched":
+                entry = {**record, **result["track"], "match_score": result["score"], "status": "matched"}
+                matched.append(entry)
+            elif result["status"] == "review":
+                entry = {**record, "candidate": result["candidate"], "match_score": result["score"], "status": "review"}
+                review.append(entry)
+            else:
+                entry = {**record, "status": "missing"}
+                missing_tracks.append(entry)
+            songs.append(entry)
+
+        performances.append({
+            "artist": artist,
+            "status": "found",
+            "event_date": summary.get("event_date"),
+            "venue": summary.get("venue"),
+            "songs": songs,
+            "setlist_url": summary.get("url"),
+        })
+
+    return {
+        "festival_name": payload.festival_name,
+        "year": payload.year,
+        "ordering": "user_artist_order",
+        "performances": performances,
+        "missing_artists": missing_artists,
+        "matched_tracks": matched,
+        "needs_review": review,
+        "missing_tracks": missing_tracks,
+        "playlist_track_uris": [track["uri"] for track in matched],
+        "attribution": "https://www.setlist.fm/",
+        "note": "Artists and songs retain the order supplied by the user. Only high-confidence Spotify matches are included.",
+    }
+
+
 class TimetableLine(BaseModel):
     time: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     stage: str = Field(min_length=1, max_length=80)
