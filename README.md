@@ -8,7 +8,7 @@
 - OAuth state 검증 및 access token 자동 갱신
 - Spotify 계정 프로필 및 연결 상태 확인
 - Spotify 트랙 검색 (현재 API 정책에 맞춰 요청당 최대 10개)
-- 브라우저 기반 검색 및 플레이리스트 편집 화면 (곡 추가/삭제/순서 변경)\n- 플레이리스트 초안 검증/미리보기 API
+- 브라우저 기반 검색 및 플레이리스트 편집 화면 (곡 추가/삭제/순서 변경)\n- setlist.fm 공연 검색 및 셋리스트 조회\n- 페스티벌 공연 시작 시간 기준 정렬과 Spotify 곡 매칭 미리보기\n- 플레이리스트 초안 검증/미리보기 API
 - 명시적인 승인 요청 후 비공개 플레이리스트 생성 및 곡 추가
 - 곡 순서 유지, 최대 500곡 입력 및 100곡 단위 Spotify API 요청
 
@@ -61,7 +61,7 @@ Spotify의 Redirect URI는 앱 설정과 인증 요청에서 정확히 일치해
 6. 브라우저에서 `http://127.0.0.1:8000/auth/login`을 열고 Spotify 접근을 승인합니다.
 7. `http://127.0.0.1:8000/docs`에서 API를 확인합니다.
 
-## 주요 API
+## setlist.fm 설정 및 주의사항\n\n1. [setlist.fm API 문서](https://api.setlist.fm/docs/1.0/ui/index.html)를 확인하고 API key를 신청합니다.\n2. 로컬 `.env`의 `SETLISTFM_API_KEY`에 발급받은 키를 입력합니다. 키는 GitHub에 올리지 않습니다.\n3. 웹 화면의 공연 검색에서 아티스트명/날짜로 공연을 찾고, 선택한 공연의 시작 시간과 무대를 입력합니다. 페스티벌 타임테이블은 현재 사용자가 직접 입력해야 합니다.\n\nsetlist.fm API 이용은 현재 비상업적 용도 조건이 적용됩니다. API 데이터를 사용하는 화면에는 setlist.fm 출처 링크를 표시해야 하며, 이 앱은 각 공연의 원본 링크와 setlist.fm 홈페이지 출처를 표시합니다. 실제 사용 전 최신 [이용약관](https://www.setlist.fm/help/terms)을 확인하세요.\n\n## 주요 API
 
 | Method | Path | 설명 |
 |---|---|---|
@@ -73,7 +73,7 @@ Spotify의 Redirect URI는 앱 설정과 인증 요청에서 정확히 일치해
 | GET | `/spotify/me` | 연결 계정 확인 |
 | GET | `/spotify/search?q=검색어` | 곡 검색 |
 | POST | `/spotify/playlists/preview` | 초안 검증 및 미리보기 (Spotify 변경 없음) |
-| POST | `/spotify/playlists/confirm` | 최종 승인 및 비공개 플레이리스트 생성 |
+| POST | `/spotify/playlists/confirm` | 최종 승인 및 비공개 플레이리스트 생성 |\n| GET | `/setlists/search` | setlist.fm 공연 검색 |\n| GET | `/setlists/{setlist_id}` | 셋리스트 상세 조회 |\n| POST | `/setlists/festival/preview` | 공연 일정 통합 및 곡 매칭 미리보기 |
 
 ### 미리보기/승인 흐름
 
