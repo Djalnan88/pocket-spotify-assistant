@@ -1,11 +1,41 @@
-"""Spotify account and track-search endpoints."""
+"""Spotify account, track-search, and playlist endpoints."""
+
+import re
 
 import httpx
 from fastapi import APIRouter, HTTPException, Query, Request
+from pydantic import BaseModel, Field
 
 from server.spotify.client import spotify_get
+from server.services.playlist_builder import create_private_playlist
 
 router = APIRouter(prefix="/spotify", tags=["spotify"])
+TRACK_URI_RE = re.compile(r"^spotify:track:[A-Za-z0-9]+$")
+
+
+class TrackSelection(BaseModel):
+    uri: str
+    name: str = ""
+    artist_names: str = ""
+
+
+class PlaylistDraft(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    description: str = Field(default="", max_length=300)
+    tracks: list[TrackSelection] = Field(min_length=1, max_length=500)
+
+
+def validate_draft(draft: PlaylistDraft) -> list[str]:
+    name = draft.name.strip()
+    if not name:
+        raise HTTPException(status_code=422, detail="Playlist name cannot be blank.")
+    invalid = [track.uri for track in draft.tracks if not TRACK_URI_RE.fullmatch(track.uri)]
+    if invalid:
+        raise HTTPException(
+            status_code=422,
+            detail={"message": "Every item must be a Spotify track URI.", "invalid_uris": invalid[:10]},
+        )
+    return [track.uri for track in draft.tracks]
 
 
 @router.get("/me")
@@ -35,12 +65,7 @@ async def search_tracks(
     market: str | None = Query(None, min_length=2, max_length=2, pattern="^[A-Za-z]{2}$"),
 ):
     """Search Spotify tracks and return a compact, UI-friendly result list."""
-    params = {
-        "q": q.strip(),
-        "type": "track",
-        "limit": limit,
-        "offset": offset,
-    }
+    params = {"q": q.strip(), "type": "track", "limit": limit, "offset": offset}
     if market:
         params["market"] = market.upper()
 
@@ -87,4 +112,48 @@ async def search_tracks(
         "total": track_page.get("total", 0),
         "next": track_page.get("next"),
         "tracks": tracks,
+    }
+
+
+@router.post("/playlists/preview")
+async def preview_playlist(draft: PlaylistDraft):
+    """Validate and preview a playlist draft without changing the Spotify account."""
+    uris = validate_draft(draft)
+    return {
+        "approved": False,
+        "message": "Preview only. No Spotify playlist has been created.",
+        "name": draft.name.strip(),
+        "description": draft.description.strip(),
+        "track_count": len(draft.tracks),
+        "tracks": [track.model_dump() for track in draft.tracks],
+        "track_uris": uris,
+    }
+
+
+@router.post("/playlists/confirm")
+async def confirm_playlist(request: Request, draft: PlaylistDraft):
+    """Create a private playlist. Calling this endpoint is the user's final approval."""
+    track_uris = validate_draft(draft)
+    try:
+        created = await create_private_playlist(
+            request,
+            name=draft.name.strip(),
+            description=draft.description.strip(),
+            track_uris=track_uris,
+        )
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=(
+                "Spotify rejected the playlist operation. If playlist creation already succeeded, "
+                "check your Spotify account before retrying to avoid creating a duplicate."
+            ),
+        ) from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail="Could not complete the Spotify playlist operation.") from exc
+
+    return {
+        "created": True,
+        "message": "Private playlist created and tracks added in the submitted order.",
+        **created,
     }
