@@ -60,7 +60,7 @@ async def current_user(request: Request):
 async def search_tracks(
     request: Request,
     q: str = Query(..., min_length=1, max_length=200, description="Track title, artist, or a combination"),
-    limit: int = Query(10, ge=1, le=50),
+    limit: int = Query(10, ge=1, le=10),
     offset: int = Query(0, ge=0, le=1000),
     market: str | None = Query(None, min_length=2, max_length=2, pattern="^[A-Za-z]{2}$"),
 ):
