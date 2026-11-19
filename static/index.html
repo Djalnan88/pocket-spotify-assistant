@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#121212">
+  <title>Pocket Spotify Assistant</title>
+  <style>
+    :root{color-scheme:dark;--bg:#121212;--panel:#202020;--panel2:#292929;--text:#f5f5f5;--muted:#aaa;--green:#1ed760;--line:#383838;--danger:#ff7777}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+    main{max-width:980px;margin:0 auto;padding:28px 18px 64px}header{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:24px}
+    h1{font-size:clamp(24px,4vw,34px);margin:0}h2{font-size:20px;margin:0 0 14px}.sub{color:var(--muted);margin:5px 0 0}
+    .panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin:16px 0}
+    .row{display:flex;gap:10px;align-items:center}.row.wrap{flex-wrap:wrap}.grow{flex:1;min-width:0}
+    input{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:12px 13px;border-radius:9px;font:inherit}
+    button{border:0;border-radius:999px;padding:10px 16px;background:var(--green);color:#071b0d;font-weight:700;font:inherit;cursor:pointer}
+    button.secondary{background:#3a3a3a;color:var(--text)}button.ghost{background:transparent;border:1px solid var(--line);color:var(--text);padding:7px 11px}
+    button:disabled{opacity:.45;cursor:not-allowed}.status{color:var(--muted);font-size:13px}.status.ok{color:var(--green)}.status.error{color:var(--danger)}
+    .track{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.track:last-child{border-bottom:0}
+    .cover{width:54px;height:54px;object-fit:cover;border-radius:6px;background:var(--panel2);flex:none}.track-info{min-width:0;flex:1}.track-title{font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.track-meta{color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .actions{display:flex;gap:5px;align-items:center}.actions button{padding:7px 10px}.empty{color:var(--muted);padding:18px 0;text-align:center}
+    .field{margin:10px 0}.field label{display:block;color:var(--muted);font-size:13px;margin-bottom:6px}
+    .count{color:var(--muted);font-size:13px}.preview{background:#18251c;border:1px solid #31563b;border-radius:12px;padding:14px;margin-top:14px}
+    a{color:var(--green)}@media(max-width:560px){main{padding:18px 12px 48px}.panel{padding:14px}.cover{width:46px;height:46px}.actions{gap:3px}.actions button{padding:7px 8px;font-size:12px}header{align-items:flex-start}}
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div><h1>Pocket Spotify Assistant</h1><p class="sub">검색하고, 순서를 정하고, 확인한 뒤 플레이리스트로 만들어요.</p></div>
+    <button id="loginBtn">Spotify 연결</button>
+  </header>
+  <p id="accountStatus" class="status">Spotify 연결 상태 확인 중…</p>
+
+  <section class="panel">
+    <h2>1. 곡 검색</h2>
+    <form id="searchForm" class="row">
+      <input id="query" class="grow" placeholder="곡 제목 또는 아티스트" maxlength="200" required>
+      <button id="searchBtn" type="submit">검색</button>
+    </form>
+    <p id="searchStatus" class="status" aria-live="polite"></p>
+    <div id="results"><div class="empty">검색 결과가 여기에 표시됩니다.</div></div>
+  </section>
+
+  <section class="panel">
+    <div class="row wrap" style="justify-content:space-between">
+      <h2>2. 플레이리스트 구성</h2><span id="trackCount" class="count">0곡</span>
+    </div>
+    <div class="field"><label for="playlistName">플레이리스트 이름</label><input id="playlistName" maxlength="100" value="My Spotify Playlist"></div>
+    <div class="field"><label for="playlistDescription">설명 (선택)</label><input id="playlistDescription" maxlength="300" placeholder="플레이리스트 설명"></div>
+    <div id="selected"><div class="empty">검색 결과에서 곡을 추가해 주세요.</div></div>
+    <div class="row wrap" style="justify-content:flex-end;margin-top:14px">
+      <button id="clearBtn" class="secondary" type="button">목록 비우기</button>
+      <button id="previewBtn" type="button">미리보기</button>
+    </div>
+    <p id="draftStatus" class="status" aria-live="polite"></p>
+    <div id="previewArea"></div>
+  </section>
+  <p class="status">현재 버전은 비공개 플레이리스트만 생성합니다. 실제 Spotify 변경은 마지막 확인 버튼을 누른 뒤에만 발생합니다.</p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let selected = [];
+let previewReady = false;
+const fmtDuration = (ms) => {
+  const s = Math.floor((ms || 0) / 1000);
+  return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+};
+function setStatus(id, message, kind="") {
+  const el=$(id); el.textContent=message; el.className="status " + kind;
+}
+function draftPayload() {
+  return {
+    name:$("playlistName").value.trim(),
+    description:$("playlistDescription").value.trim(),
+    tracks:selected.map(t=>({uri:t.uri,name:t.name,artist_names:t.artist_names}))
+  };
+}
+async function api(path, options={}) {
+  const response=await fetch(path,{credentials:"same-origin",...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});
+  const data=await response.json().catch(()=>({detail:"서버 응답을 읽을 수 없습니다."}));
+  if(!response.ok) throw new Error(typeof data.detail==="string"?data.detail:JSON.stringify(data.detail||data));
+  return data;
+}
+function trackRow(track, mode, index) {
+  const row=document.createElement("div"); row.className="track";
+  const img=document.createElement("img"); img.className="cover"; img.alt=""; img.src=track.album_image||""; img.onerror=()=>{img.style.visibility="hidden"};
+  const info=document.createElement("div"); info.className="track-info";
+  const title=document.createElement("div"); title.className="track-title"; title.textContent=track.name||"제목 없음";
+  const meta=document.createElement("div"); meta.className="track-meta"; meta.textContent=(track.artist_names||"아티스트 정보 없음")+" · "+(track.album||"앨범 정보 없음");
+  info.append(title,meta);
+  const actions=document.createElement("div"); actions.className="actions";
+  if(mode==="search") {
+    const add=document.createElement("button"); add.textContent=selected.some(t=>t.uri===track.uri)?"추가됨":"추가"; add.className="ghost"; add.disabled=selected.some(t=>t.uri===track.uri);
+    add.onclick=()=>{selected.push(track);renderSelected();}; actions.append(add);
+  } else {
+    const up=document.createElement("button"); up.textContent="↑"; up.className="ghost"; up.title="위로 이동"; up.disabled=index===0; up.onclick=()=>moveTrack(index,-1);
+    const down=document.createElement("button"); down.textContent="↓"; down.className="ghost"; down.title="아래로 이동"; down.disabled=index===selected.length-1; down.onclick=()=>moveTrack(index,1);
+    const remove=document.createElement("button"); remove.textContent="삭제"; remove.className="ghost"; remove.onclick=()=>{selected.splice(index,1);renderSelected();};
+    actions.append(up,down,remove);
+  }
+  row.append(img,info,actions); return row;
+}
+function renderSelected() {
+  $("trackCount").textContent=selected.length+"곡";
+  const root=$("selected"); root.replaceChildren();
+  if(!selected.length){root.innerHTML='<div class="empty">검색 결과에서 곡을 추가해 주세요.</div>';}
+  else selected.forEach((t,i)=>root.append(trackRow(t,"selected",i)));
+  previewReady=false; $("previewArea").replaceChildren();
+}
+function moveTrack(index,delta) {
+  const target=index+delta; if(target<0||target>=selected.length)return;
+  [selected[index],selected[target]]=[selected[target],selected[index]]; renderSelected();
+}
+$("loginBtn").onclick=()=>{location.href="/auth/login";};
+$("searchForm").onsubmit=async(e)=>{
+  e.preventDefault(); const q=$("query").value.trim(); if(!q)return;
+  $("searchBtn").disabled=true; setStatus("searchStatus","Spotify에서 검색 중…");
+  try {
+    const data=await api("/spotify/search?q="+encodeURIComponent(q)+"&limit=10");
+    const root=$("results"); root.replaceChildren();
+    if(!data.tracks.length){root.innerHTML='<div class="empty">검색 결과가 없습니다.</div>';}
+    data.tracks.forEach(t=>root.append(trackRow(t,"search")));
+    setStatus("searchStatus",data.total+"개 중 최대 10개 표시","ok");
+  } catch(err) {setStatus("searchStatus",err.message+" — Spotify 연결을 확인해 주세요.","error");}
+  finally {$("searchBtn").disabled=false;}
+};
+$("clearBtn").onclick=()=>{selected=[];renderSelected();setStatus("draftStatus","목록을 비웠습니다.");};
+$("previewBtn").onclick=async()=>{
+  const payload=draftPayload();
+  if(!payload.name||!payload.tracks.length){setStatus("draftStatus","플레이리스트 이름과 곡을 하나 이상 입력해 주세요.","error");return;}
+  $("previewBtn").disabled=true; setStatus("draftStatus","초안을 검증하는 중…");
+  try {
+    const data=await api("/spotify/playlists/preview",{method:"POST",body:JSON.stringify(payload)});
+    previewReady=true;
+    const area=$("previewArea"); area.replaceChildren();
+    const box=document.createElement("div"); box.className="preview";
+    const title=document.createElement("strong"); title.textContent=data.name+" · "+data.track_count+"곡";
+    const note=document.createElement("p"); note.textContent="미리보기 완료. 아직 Spotify에는 아무것도 생성되지 않았습니다. 아래 버튼을 눌러야 실제로 반영됩니다.";
+    const confirm=document.createElement("button"); confirm.textContent="확인하고 Spotify에 플레이리스트 만들기";
+    confirm.onclick=confirmPlaylist;
+    box.append(title,note,confirm); area.append(box);
+    setStatus("draftStatus","미리보기가 준비됐습니다. 곡 순서와 이름을 확인해 주세요.","ok");
+  } catch(err){previewReady=false;setStatus("draftStatus",err.message,"error");}
+  finally {$("previewBtn").disabled=false;}
+};
+async function confirmPlaylist() {
+  if(!previewReady)return;
+  if(!window.confirm("현재 목록 "+selected.length+"곡으로 비공개 플레이리스트를 만들까요?"))return;
+  const payload=draftPayload(); previewReady=false;
+  const buttons=$("previewArea").querySelectorAll("button"); buttons.forEach(b=>b.disabled=true);
+  setStatus("draftStatus","Spotify에 플레이리스트를 만드는 중…");
+  try {
+    const data=await api("/spotify/playlists/confirm",{method:"POST",body:JSON.stringify(payload)});
+    setStatus("draftStatus","플레이리스트 생성 완료!","ok");
+    const link=document.createElement("a"); link.href=data.spotify_url||("https://open.spotify.com/playlist/"+data.id); link.target="_blank"; link.rel="noopener"; link.textContent=data.name+" 열기";
+    $("previewArea").replaceChildren(link);
+  } catch(err) {setStatus("draftStatus",err.message+" 이미 플레이리스트가 생성됐을 가능성이 있으니 Spotify 계정을 먼저 확인하세요.","error");}
+}
+async function loadStatus() {
+  try {
+    const data=await api("/auth/status");
+    if(data.connected){setStatus("accountStatus","Spotify 연결됨"+(data.display_name?" · "+data.display_name:""),"ok");$("loginBtn").textContent="다시 연결";}
+    else {setStatus("accountStatus","Spotify 미연결 — 곡 검색 전에 계정을 연결해 주세요.");}
+  } catch(err){setStatus("accountStatus","연결 상태를 확인할 수 없습니다.","error");}
+}
+loadStatus();
+</script>
+</body>
+</html>
