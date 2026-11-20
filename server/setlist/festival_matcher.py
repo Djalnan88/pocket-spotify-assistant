@@ -4,6 +4,11 @@ import unicodedata
 from difflib import SequenceMatcher
 
 
+def normalize_name(value: str) -> str:
+    value = unicodedata.normalize("NFKC", str(value or "")).casefold()
+    return re.sub(r"[^a-z0-9가-힣]", "", value)
+
+
 # Known alternate spellings. Keep aliases explicit: fuzzy matching alone can
 # confuse unrelated festivals with short or generic names.
 _ALIAS_GROUPS = [
@@ -25,11 +30,6 @@ for group in _ALIAS_GROUPS:
         _ALIAS_LOOKUP.setdefault(normalize_name(alias), set()).update(
             normalize_name(value) for value in group
         )
-
-
-def normalize_name(value: str) -> str:
-    value = unicodedata.normalize("NFKC", str(value or "")).casefold()
-    return re.sub(r"[^a-z0-9가-힣]", "", value)
 
 
 def festival_search_names(query: str) -> list[str]:
