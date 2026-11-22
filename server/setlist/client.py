@@ -5,6 +5,8 @@ from fastapi import HTTPException
 from server.config import get_settings
 
 BASE_URL = "https://api.setlist.fm/rest/1.0"
+
+
 def _headers() -> dict[str, str]:
     key = get_settings().setlistfm_api_key
     if not key:
