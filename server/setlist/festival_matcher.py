@@ -13,7 +13,8 @@ def normalize_name(value: str) -> str:
 # confuse unrelated festivals with short or generic names.
 _ALIAS_GROUPS = [
     ("pentaport", "펜타포트", "인천 펜타포트", "인천 펜타포트 록 페스티벌",
-     "pentaport rock festival", "incheon pentaport rock festival"),
+     "pentaport rock festival", "incheon pentaport rock festival",
+     "monster energy stage", "kb kookmin card stage"),
     ("seoul jazz festival", "서울재즈페스티벌", "서울 재즈 페스티벌",
      "seoul jazz fest", "sjf"),
     ("busan international rock festival", "부산국제록페스티벌",
