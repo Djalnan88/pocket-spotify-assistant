@@ -49,42 +49,21 @@ def festival_search_names(query: str) -> list[str]:
     return result
 
 
-def _festival_from_page_title(title: str) -> str | None:
-    """Extract the event name from titles such as 'Artist at Festival 2026'."""
-    cleaned = re.sub(r"\s*[|–—-]\s*setlist\.fm\s*$", "", title, flags=re.IGNORECASE).strip()
-    match = re.search(r"\bat\s+(.+?)\s+(?:19|20)\d{2}\b", cleaned, flags=re.IGNORECASE)
-    if match:
-        return match.group(1).strip(" -|")
-    # Some page titles omit the year; still extract a clearly marked event.
-    match = re.search(r"\bat\s+(.+?)(?:\s*[|–—-]|$)", cleaned, flags=re.IGNORECASE)
-    return match.group(1).strip(" -|") if match else None
-
-
-def _names_for_item(item: dict) -> list[tuple[str, float]]:
+def _names_for_item(item: dict) -> list[str]:
     festival = item.get("festival") or {}
     venue = item.get("venue") or {}
     festival_name = festival.get("name", "") if isinstance(festival, dict) else str(festival)
     venue_name = venue.get("name", "") if isinstance(venue, dict) else str(venue)
-    values = []
-    if festival_name:
-        values.append((str(festival_name), 0.04))
-    if venue_name:
-        values.append((str(venue_name), 0.0))
-    page_title = item.get("_page_title") or ""
-    if page_title:
-        event_name = _festival_from_page_title(str(page_title))
-        if event_name:
-            values.append((event_name, 0.08))
-    return values
+    return [str(value) for value in (festival_name, venue_name) if value]
 
 
 def score_festival_match(item: dict, requested_name: str) -> float:
-    """Score 0..1 using festival metadata, page event title, and conservative similarity."""
+    """Score 0..1 using explicit festival/venue text only."""
     requested = normalize_name(requested_name)
     if not requested:
         return 0.0
     best = 0.0
-    for candidate_name, source_bonus in _names_for_item(item):
+    for candidate_name in _names_for_item(item):
         candidate = normalize_name(candidate_name)
         if not candidate:
             continue
@@ -98,5 +77,5 @@ def score_festival_match(item: dict, requested_name: str) -> float:
         else:
             similarity = SequenceMatcher(None, requested, candidate).ratio()
             score = similarity if similarity >= 0.86 else 0.0
-        best = max(best, min(1.0, score + source_bonus))
+        best = max(best, min(1.0, score))
     return best
