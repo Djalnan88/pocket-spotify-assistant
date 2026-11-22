@@ -10,7 +10,7 @@ from server.setlist.client import setlist_get
 from server.setlist.matcher import match_song
 from server.setlist.parser import extract_songs, summarize_setlist
 from server.setlist.nl_parser import parse_festival_request
-from server.setlist.festival_matcher import festival_search_names, normalize_name, score_festival_match
+from server.setlist.festival_matcher import normalize_name, score_festival_match
 
 router = APIRouter(prefix="/setlists", tags=["setlists"])
 
