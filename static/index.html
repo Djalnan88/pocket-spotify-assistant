@@ -240,15 +240,27 @@ $("festivalPreviewBtn").onclick=async()=>{
     })});
     const area=$("festivalPreview");area.replaceChildren();
     const summary=document.createElement("p");
-    summary.textContent="매칭 성공 "+data.matched_tracks.length+"곡 · 확인 필요 "+data.needs_review.length+"곡 · Spotify 곡 누락 "+data.missing_tracks.length+"곡 · 셋리스트 미등록 "+data.missing_artists.length+"팀";
+    summary.textContent="매칭 성공 "+data.matched_tracks.length+"곡 · 확인 필요 "+data.needs_review.length+"곡 · Spotify 곡 누락 "+data.missing_tracks.length+"곡 · 페스티벌 판별 필요 "+(data.uncertain_artists||[]).length+"팀 · 검색 결과 없음 "+data.missing_artists.length+"팀";
     area.append(summary);
     data.performances.forEach(perf=>{
       const heading=document.createElement("h3");
-      heading.textContent=perf.artist+(perf.status==="found"?" · "+(perf.event_date||"날짜 정보 없음"):" · 셋리스트 미등록");
+      heading.textContent=perf.artist+(perf.status==="found"?" · "+(perf.event_date||"날짜 정보 없음"):perf.status==="festival_match_uncertain"?" · 페스티벌 공연 판별 필요":" · 검색 결과 없음");
       area.append(heading);
+      if(perf.status==="festival_match_uncertain"){
+        const note=document.createElement("p");note.className="status";
+        note.textContent="아티스트/연도 검색 결과는 있지만 페스티벌 정보가 명시되지 않아 자동 선택하지 않았습니다. 후보 공연을 확인해 주세요.";
+        area.append(note);
+        (perf.candidates||[]).forEach(candidate=>{
+          const item=document.createElement("p");item.className="track-meta";
+          const link=document.createElement("a");link.href=candidate.url||("https://www.setlist.fm/setlist/"+candidate.id);link.target="_blank";link.rel="noopener";
+          link.textContent=(candidate.event_date||"날짜 미상")+" · "+(candidate.venue||"공연장 미상")+" · "+(candidate.city||"도시 미상")+" · 점수 "+candidate.festival_match_score;
+          item.append(link);area.append(item);
+        });
+        return;
+      }
       if(perf.status!=="found"){
         const note=document.createElement("p");note.className="status error";
-        note.textContent="setlist.fm에서 "+festivalName+" 공연 기록을 찾지 못했습니다. 다른 표기명이나 연도를 확인해 주세요.";
+        note.textContent="해당 아티스트와 연도의 셋리스트 검색 결과가 없습니다. 아티스트 표기와 연도를 확인해 주세요.";
         area.append(note);return;
       }
       perf.songs.forEach(song=>{
