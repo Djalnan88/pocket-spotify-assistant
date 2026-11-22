@@ -38,3 +38,11 @@ def test_search_names_include_known_aliases():
     names = festival_search_names("펜타포트")
     assert "Pentaport Rock Festival" in names
     assert names[0] == "펜타포트"
+
+
+
+def test_pentaport_2026_stage_names_identify_festival():
+    monster_energy = {"festival": None, "venue": {"name": "Monster Energy Stage"}}
+    kb_kookmin = {"festival": None, "venue": {"name": "KB Kookmin Card Stage"}}
+    assert score_festival_match(monster_energy, "펜타포트") >= 0.9
+    assert score_festival_match(kb_kookmin, "펜타포트") >= 0.9
