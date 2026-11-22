@@ -2,6 +2,20 @@
 from typing import Any
 
 
+def _get_sets(item: dict[str, Any]) -> list[dict[str, Any]]:
+    """Support setlist.fm's documented nested 'sets.set' shape and legacy flat 'set'."""
+    sets_data = item.get("sets")
+    if isinstance(sets_data, dict):
+        value = sets_data.get("set") or []
+    else:
+        value = item.get("set") or []
+    if isinstance(value, dict):
+        return [value]
+    if isinstance(value, list):
+        return value
+    return []
+
+
 def summarize_setlist(item: dict[str, Any]) -> dict[str, Any]:
     artist = item.get("artist") or {}
     venue = item.get("venue") or {}
@@ -16,14 +30,14 @@ def summarize_setlist(item: dict[str, Any]) -> dict[str, Any]:
         "country": (city.get("country") or {}).get("name"),
         "tour": (item.get("tour") or {}).get("name"),
         "url": item.get("url") or "https://www.setlist.fm/",
-        "song_count": sum(len((part or {}).get("song") or []) for part in (item.get("set") or [])),
+        "song_count": sum(len((part or {}).get("song") or []) for part in _get_sets(item)),
     }
 
 
 def extract_songs(item: dict[str, Any]) -> list[dict[str, Any]]:
     """Flatten sets in the exact order supplied by setlist.fm."""
     songs: list[dict[str, Any]] = []
-    for set_index, part in enumerate(item.get("set") or [], start=1):
+    for set_index, part in enumerate(_get_sets(item), start=1):
         for song_index, song in enumerate(part.get("song") or [], start=1):
             title = (song.get("name") or "").strip()
             if not title:
