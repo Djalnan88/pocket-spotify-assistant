@@ -1,5 +1,4 @@
 """Concert, festival timetable, and setlist endpoints."""
-import asyncio
 import re
 from datetime import datetime
 from typing import Any
@@ -7,7 +6,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field, field_validator
 
-from server.setlist.client import setlist_get, setlist_page_title
+from server.setlist.client import setlist_get
 from server.setlist.matcher import match_song
 from server.setlist.parser import extract_songs, summarize_setlist
 from server.setlist.nl_parser import parse_festival_request
@@ -96,130 +95,104 @@ def _belongs_to_festival(item: dict[str, Any], festival_name: str) -> bool:
     return score_festival_match(item, festival_name) >= 0.86
 
 
-async def _find_festival_setlist(artist: str, festival_name: str, year: int | None):
-    """Return a confident match, or ranked artist/year candidates for user review."""
-    base_params: dict[str, Any] = {"artistName": artist, "p": 1}
+async def _search_artist_candidates(artist: str, year: int | None):
+    """Fetch every available artist/year search page and return deduplicated setlists."""
+    params: dict[str, Any] = {"artistName": artist}
     if year:
-        base_params["year"] = year
-
-    search_params_list = [
-        {**base_params, "venueName": name}
-        for name in festival_search_names(festival_name)
-    ]
-    search_params_list.append(base_params)
+        params["year"] = year
 
     candidates: dict[str, dict[str, Any]] = {}
-    for search_index, search_params in enumerate(search_params_list):
-        page_limit = 1 if search_index < len(search_params_list) - 1 else 5
-        for page in range(1, page_limit + 1):
-            params = {**search_params, "p": page}
-            try:
-                result = await setlist_get("/search/setlists", params)
-            except HTTPException as exc:
-                if exc.status_code == 404:
-                    break
-                raise
-            items = _as_setlist_list(result.get("setlist"))
-            for item in items:
-                item_id = str(item.get("id") or "")
-                if not item_id:
-                    continue
-                score = score_festival_match(item, festival_name)
-                previous = candidates.get(item_id)
-                if previous is None or score > previous["_festival_score"]:
-                    candidates[item_id] = {**item, "_festival_score": score}
-            total = int(result.get("total") or 0)
-            if not items or page * len(items) >= total:
+    # setlist.fm exposes paginated search results. Twenty pages is the API's
+    # documented upper bound and avoids silently dropping later performances.
+    for page in range(1, 21):
+        try:
+            result = await setlist_get("/search/setlists", {**params, "p": page})
+        except HTTPException as exc:
+            if exc.status_code == 404:
                 break
+            raise
+        items = _as_setlist_list(result.get("setlist"))
+        for item in items:
+            item_id = str(item.get("id") or "")
+            if item_id:
+                candidates[item_id] = item
+        total = int(result.get("total") or 0)
+        if not items or page * len(items) >= total:
+            break
 
-    if not candidates:
-        return None
+    def date_key(item: dict[str, Any]):
+        try:
+            return datetime.strptime(str(item.get("eventDate") or ""), "%d-%m-%Y")
+        except ValueError:
+            return datetime.min
 
-    # The API search record often exposes only the stage/venue. Fetch the
-    # public performance page title to identify the festival itself.
-    page_semaphore = asyncio.Semaphore(5)
+    ranked = sorted(candidates.values(), key=date_key, reverse=True)
+    return [summarize_setlist(item) for item in ranked[:30]]
 
-    async def enrich_page_title(item: dict[str, Any]) -> None:
-        url = item.get("url")
-        if not url:
-            return
-        async with page_semaphore:
-            title = await setlist_page_title(str(url))
-        if title:
-            item["_page_title"] = title
-            item["_festival_score"] = score_festival_match(item, festival_name)
 
-    await asyncio.gather(*(enrich_page_title(item) for item in candidates.values()))
+@router.post("/festival/by-artists/search")
+async def search_festival_artist_setlists(payload: FestivalArtistsRequest):
+    """Find candidate performances for each artist; never guess which is the festival."""
+    artists = [artist.strip() for artist in payload.artists if artist.strip()]
+    if not artists:
+        raise HTTPException(status_code=422, detail="Provide at least one artist name.")
 
-    ranked = sorted(
-        candidates.values(),
-        key=lambda item: (
-            item["_festival_score"],
-            str(item.get("eventDate") or ""),
-        ),
-        reverse=True,
-    )
-    confident = [item for item in ranked if item["_festival_score"] >= 0.86]
-    if confident:
-        best = dict(confident[0])
-        best.pop("_festival_score", None)
-        return {"status": "found", "setlist": best, "candidates": []}
-
-    # Artist/year results exist, but setlist.fm did not expose enough festival
-    # metadata to safely identify which concert belongs to the requested event.
-    review_candidates = []
-    for item in ranked[:8]:
-        summary = summarize_setlist(item)
-        review_candidates.append({
-            **summary,
-            "festival_match_score": round(item["_festival_score"], 3),
+    results = []
+    for artist in artists:
+        candidates = await _search_artist_candidates(artist, payload.year)
+        results.append({
+            "artist": artist,
+            "status": "candidates_found" if candidates else "setlist_not_found",
+            "candidates": candidates,
         })
-    return {"status": "uncertain", "setlist": None, "candidates": review_candidates}
 
-@router.post("/festival/by-artists/preview")
-async def preview_festival_by_artists(request: Request, payload: FestivalArtistsRequest):
-    """Build a festival playlist in the exact artist order supplied by the user."""
+    return {
+        "festival_name": payload.festival_name,
+        "year": payload.year,
+        "artists": results,
+        "selection_required": True,
+        "attribution": "https://www.setlist.fm/",
+        "note": "setlist.fm API search results do not reliably identify the festival. Select the correct performance for each artist.",
+    }
+
+
+class FestivalArtistsSelectionRequest(FestivalArtistsRequest):
+    selected_setlists: dict[str, str] = Field(default_factory=dict)
+
+
+@router.post("/festival/by-artists/selected-preview")
+async def preview_selected_festival_setlists(request: Request, payload: FestivalArtistsSelectionRequest):
+    """Fetch only user-selected performances, then match their songs to Spotify."""
     artists = [artist.strip() for artist in payload.artists if artist.strip()]
     if not artists:
         raise HTTPException(status_code=422, detail="Provide at least one artist name.")
 
     matched, missing_tracks, review = [], [], []
     performances = []
-    missing_artists = []
-    uncertain_artists = []
+    not_selected = []
 
     for artist in artists:
-        search_result = await _find_festival_setlist(artist, payload.festival_name, payload.year)
-        if not search_result:
-            missing_artists.append({
-                "artist": artist,
-                "status": "setlist_not_found",
-                "message": "해당 아티스트와 연도의 셋리스트 검색 결과가 없습니다.",
-            })
+        setlist_id = payload.selected_setlists.get(artist)
+        if not setlist_id:
+            not_selected.append(artist)
             performances.append({
                 "artist": artist,
-                "status": "setlist_not_found",
+                "status": "not_selected",
                 "songs": [],
                 "setlist_url": None,
-                "candidates": [],
-            })
-            continue
-        if search_result["status"] == "uncertain":
-            uncertain_artists.append({
-                "artist": artist,
-                "status": "festival_match_uncertain",
-                "candidates": search_result["candidates"],
-            })
-            performances.append({
-                "artist": artist,
-                "status": "festival_match_uncertain",
-                "songs": [],
-                "setlist_url": None,
-                "candidates": search_result["candidates"],
             })
             continue
 
-        setlist = search_result["setlist"]
+        if not re.fullmatch(r"[a-fA-F0-9]{6,32}", setlist_id):
+            raise HTTPException(status_code=422, detail=f"Invalid setlist id for {artist}.")
+
+        try:
+            setlist = await setlist_get(f"/setlist/{setlist_id}")
+        except HTTPException as exc:
+            if exc.status_code == 404:
+                raise HTTPException(status_code=422, detail=f"Selected setlist no longer exists: {artist}.") from exc
+            raise
+
         summary = summarize_setlist(setlist)
         songs = []
         for song in extract_songs(setlist):
@@ -241,6 +214,7 @@ async def preview_festival_by_artists(request: Request, payload: FestivalArtists
             "status": "found",
             "event_date": summary.get("event_date"),
             "venue": summary.get("venue"),
+            "city": summary.get("city"),
             "songs": songs,
             "setlist_url": summary.get("url"),
         })
@@ -250,14 +224,13 @@ async def preview_festival_by_artists(request: Request, payload: FestivalArtists
         "year": payload.year,
         "ordering": "user_artist_order",
         "performances": performances,
-        "missing_artists": missing_artists,
-        "uncertain_artists": uncertain_artists,
+        "not_selected_artists": not_selected,
         "matched_tracks": matched,
         "needs_review": review,
         "missing_tracks": missing_tracks,
         "playlist_track_uris": [track["uri"] for track in matched],
         "attribution": "https://www.setlist.fm/",
-        "note": "Artists and songs retain the order supplied by the user. Only high-confidence Spotify matches are included.",
+        "note": "Only user-selected performances are used. Artists and songs retain the supplied order.",
     }
 
 
