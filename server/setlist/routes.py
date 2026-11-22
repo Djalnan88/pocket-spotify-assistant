@@ -1,4 +1,5 @@
 """Concert, festival timetable, and setlist endpoints."""
+import asyncio
 import re
 from datetime import datetime
 from typing import Any
@@ -6,7 +7,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field, field_validator
 
-from server.setlist.client import setlist_get
+from server.setlist.client import setlist_get, setlist_page_title
 from server.setlist.matcher import match_song
 from server.setlist.parser import extract_songs, summarize_setlist
 from server.setlist.nl_parser import parse_festival_request
@@ -133,6 +134,22 @@ async def _find_festival_setlist(artist: str, festival_name: str, year: int | No
 
     if not candidates:
         return None
+
+    # The API search record often exposes only the stage/venue. Fetch the
+    # public performance page title to identify the festival itself.
+    page_semaphore = asyncio.Semaphore(5)
+
+    async def enrich_page_title(item: dict[str, Any]) -> None:
+        url = item.get("url")
+        if not url:
+            return
+        async with page_semaphore:
+            title = await setlist_page_title(str(url))
+        if title:
+            item["_page_title"] = title
+            item["_festival_score"] = score_festival_match(item, festival_name)
+
+    await asyncio.gather(*(enrich_page_title(item) for item in candidates.values()))
 
     ranked = sorted(
         candidates.values(),
