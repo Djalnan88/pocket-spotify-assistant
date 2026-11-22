@@ -96,12 +96,11 @@ def _belongs_to_festival(item: dict[str, Any], festival_name: str) -> bool:
 
 
 async def _find_festival_setlist(artist: str, festival_name: str, year: int | None):
-    """Find the strongest festival match using aliases, metadata and conservative scoring."""
+    """Return a confident match, or ranked artist/year candidates for user review."""
     base_params: dict[str, Any] = {"artistName": artist, "p": 1}
     if year:
         base_params["year"] = year
 
-    # Search known spellings as venue names first, then broaden by artist/year.
     search_params_list = [
         {**base_params, "venueName": name}
         for name in festival_search_names(festival_name)
@@ -125,17 +124,16 @@ async def _find_festival_setlist(artist: str, festival_name: str, year: int | No
                 if not item_id:
                     continue
                 score = score_festival_match(item, festival_name)
-                if score >= 0.86:
-                    previous = candidates.get(item_id)
-                    if previous is None or score > previous["_festival_score"]:
-                        candidates[item_id] = {**item, "_festival_score": score}
+                previous = candidates.get(item_id)
+                if previous is None or score > previous["_festival_score"]:
+                    candidates[item_id] = {**item, "_festival_score": score}
             total = int(result.get("total") or 0)
             if not items or page * len(items) >= total:
                 break
 
     if not candidates:
         return None
-    # Highest confidence first; event date is only a stable tie-breaker.
+
     ranked = sorted(
         candidates.values(),
         key=lambda item: (
@@ -144,9 +142,22 @@ async def _find_festival_setlist(artist: str, festival_name: str, year: int | No
         ),
         reverse=True,
     )
-    best = dict(ranked[0])
-    best.pop("_festival_score", None)
-    return best
+    confident = [item for item in ranked if item["_festival_score"] >= 0.86]
+    if confident:
+        best = dict(confident[0])
+        best.pop("_festival_score", None)
+        return {"status": "found", "setlist": best, "candidates": []}
+
+    # Artist/year results exist, but setlist.fm did not expose enough festival
+    # metadata to safely identify which concert belongs to the requested event.
+    review_candidates = []
+    for item in ranked[:8]:
+        summary = summarize_setlist(item)
+        review_candidates.append({
+            **summary,
+            "festival_match_score": round(item["_festival_score"], 3),
+        })
+    return {"status": "uncertain", "setlist": None, "candidates": review_candidates}
 
 @router.post("/festival/by-artists/preview")
 async def preview_festival_by_artists(request: Request, payload: FestivalArtistsRequest):
@@ -158,23 +169,40 @@ async def preview_festival_by_artists(request: Request, payload: FestivalArtists
     matched, missing_tracks, review = [], [], []
     performances = []
     missing_artists = []
+    uncertain_artists = []
 
     for artist in artists:
-        setlist = await _find_festival_setlist(artist, payload.festival_name, payload.year)
-        if not setlist:
+        search_result = await _find_festival_setlist(artist, payload.festival_name, payload.year)
+        if not search_result:
             missing_artists.append({
                 "artist": artist,
                 "status": "setlist_not_found",
-                "message": "setlist.fm에 해당 페스티벌 공연 셋리스트가 등록되어 있지 않거나 확인할 수 없습니다.",
+                "message": "해당 아티스트와 연도의 셋리스트 검색 결과가 없습니다.",
             })
             performances.append({
                 "artist": artist,
                 "status": "setlist_not_found",
                 "songs": [],
                 "setlist_url": None,
+                "candidates": [],
+            })
+            continue
+        if search_result["status"] == "uncertain":
+            uncertain_artists.append({
+                "artist": artist,
+                "status": "festival_match_uncertain",
+                "candidates": search_result["candidates"],
+            })
+            performances.append({
+                "artist": artist,
+                "status": "festival_match_uncertain",
+                "songs": [],
+                "setlist_url": None,
+                "candidates": search_result["candidates"],
             })
             continue
 
+        setlist = search_result["setlist"]
         summary = summarize_setlist(setlist)
         songs = []
         for song in extract_songs(setlist):
@@ -206,6 +234,7 @@ async def preview_festival_by_artists(request: Request, payload: FestivalArtists
         "ordering": "user_artist_order",
         "performances": performances,
         "missing_artists": missing_artists,
+        "uncertain_artists": uncertain_artists,
         "matched_tracks": matched,
         "needs_review": review,
         "missing_tracks": missing_tracks,
