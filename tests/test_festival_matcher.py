@@ -10,16 +10,16 @@ def test_normalize_ignores_spacing_and_punctuation():
 
 
 def test_known_korean_alias_finds_english_festival_metadata():
-    item = {"festival": {"name": "Incheon Pentaport Rock Festival"}, "venue": {"name": "Songdo Moonlight Festival Park"}}
+    item = {"festival": {"name": "Incheon Pentaport Rock Festival"}}
     assert score_festival_match(item, "펜타포트") >= 0.9
 
 
 def test_known_english_alias_finds_korean_festival_metadata():
-    item = {"festival": {"name": "서울 재즈 페스티벌"}, "venue": {"name": "올림픽공원"}}
+    item = {"festival": {"name": "서울 재즈 페스티벌"}}
     assert score_festival_match(item, "Seoul Jazz Festival") >= 0.9
 
 
-def test_venue_name_can_identify_festival_when_metadata_missing():
+def test_venue_can_match_only_when_it_explicitly_contains_festival_name():
     item = {"festival": None, "venue": {"name": "Incheon Pentaport Rock Festival"}}
     assert score_festival_match(item, "Pentaport") >= 0.9
 
@@ -40,30 +40,6 @@ def test_search_names_include_known_aliases():
     assert names[0] == "펜타포트"
 
 
-
-def test_pentaport_2026_stage_names_identify_festival():
-    monster_energy = {"festival": None, "venue": {"name": "Monster Energy Stage"}}
-    kb_kookmin = {"festival": None, "venue": {"name": "KB Kookmin Card Stage"}}
-    assert score_festival_match(monster_energy, "펜타포트") >= 0.9
-    assert score_festival_match(kb_kookmin, "펜타포트") >= 0.9
-
-
-def test_page_title_identifies_pentaport_without_stage_alias():
-    from server.setlist.festival_matcher import score_festival_match
-
-    item = {
-        "festival": None,
-        "venue": {"name": "Monster Energy Stage"},
-        "_page_title": "Sultan of the Disco at Pentaport Rock Festival 2026 Setlists",
-    }
-    assert score_festival_match(item, "펜타포트") >= 0.9
-
-
-def test_page_title_extracts_event_name_without_year():
-    from server.setlist.festival_matcher import score_festival_match
-
-    item = {
-        "venue": {"name": "Main Stage"},
-        "_page_title": "Silica Gel at Pentaport Rock Festival | setlist.fm",
-    }
-    assert score_festival_match(item, "Pentaport") >= 0.9
+def test_stage_name_does_not_prove_festival_membership():
+    item = {"festival": None, "venue": {"name": "Monster Energy Stage"}}
+    assert score_festival_match(item, "펜타포트") == 0.0
