@@ -46,3 +46,24 @@ def test_pentaport_2026_stage_names_identify_festival():
     kb_kookmin = {"festival": None, "venue": {"name": "KB Kookmin Card Stage"}}
     assert score_festival_match(monster_energy, "펜타포트") >= 0.9
     assert score_festival_match(kb_kookmin, "펜타포트") >= 0.9
+
+
+def test_page_title_identifies_pentaport_without_stage_alias():
+    from server.setlist.festival_matcher import score_festival_match
+
+    item = {
+        "festival": None,
+        "venue": {"name": "Monster Energy Stage"},
+        "_page_title": "Sultan of the Disco at Pentaport Rock Festival 2026 Setlists",
+    }
+    assert score_festival_match(item, "펜타포트") >= 0.9
+
+
+def test_page_title_extracts_event_name_without_year():
+    from server.setlist.festival_matcher import score_festival_match
+
+    item = {
+        "venue": {"name": "Main Stage"},
+        "_page_title": "Silica Gel at Pentaport Rock Festival | setlist.fm",
+    }
+    assert score_festival_match(item, "Pentaport") >= 0.9
