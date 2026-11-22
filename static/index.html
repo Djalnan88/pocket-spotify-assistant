@@ -256,7 +256,7 @@ function renderSelectedFestivalPreview(data){
 $("festivalPreviewBtn").onclick=async()=>{
   const festivalName=$("festivalName").value.trim();
   const rawArtists=$("festivalArtists").value.trim();
-  const artists=rawArtists.split(/[\\n,，]+/).map(value=>value.trim()).filter(Boolean);
+  const artists=rawArtists.split(/[\n,，]+/).map(value=>value.trim()).filter(Boolean);
   const yearValue=$("festivalYear").value.trim();
   if(!festivalName||!artists.length){
     setStatus("festivalStatus","페스티벌 이름과 아티스트를 입력해 주세요.","error");return;
@@ -292,12 +292,16 @@ $("festivalPreviewBtn").onclick=async()=>{
       });
       selectors[result.artist]=select;
       area.append(select);
-      const links=document.createElement("div");links.className="status";
-      result.candidates.forEach(candidate=>{
-        const link=document.createElement("a");link.href=candidate.url;link.target="_blank";link.rel="noopener";
-        link.textContent=(candidate.event_date||"날짜 미상")+" 원본";link.style.marginRight="10px";links.append(link);
-      });
-      area.append(links);
+      const sourceLink=document.createElement("a");sourceLink.className="status";
+      sourceLink.target="_blank";sourceLink.rel="noopener";sourceLink.textContent="선택한 공연의 setlist.fm 원본 열기";
+      sourceLink.style.display="inline-block";sourceLink.style.marginBottom="12px";
+      select.onchange=()=>{
+        const candidate=result.candidates.find(item=>item.id===select.value);
+        sourceLink.href=candidate?.url||"#";
+        sourceLink.style.visibility=candidate?"visible":"hidden";
+      };
+      sourceLink.style.visibility="hidden";
+      area.append(sourceLink);
     });
     const confirm=document.createElement("button");confirm.textContent="선택한 공연으로 Spotify 곡 매칭";
     confirm.style.marginTop="16px";
