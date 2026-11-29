@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import json
 import re
-from urllib.parse import urlparse
+from difflib import SequenceMatcher
+from html.parser import HTMLParser
+from urllib.parse import urljoin, urlparse
 
 import httpx
 from fastapi import APIRouter, HTTPException
@@ -157,3 +159,99 @@ async def fetch_indistreet_timetable(url: str) -> dict:
 async def get_indistreet_timetable(payload: IndistreetTimetableRequest):
     """Fetch an Indistreet festival page and return its structured timetable."""
     return await fetch_indistreet_timetable(payload.url)
+
+
+class _ProgramLinkParser(HTMLParser):
+    """Collect program-card links and their visible text."""
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.links = []
+        self._current = None
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            href = dict(attrs).get("href")
+            if href:
+                self._current = {"href": href, "text": []}
+
+    def handle_data(self, data):
+        if self._current is not None:
+            self._current["text"].append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "a" and self._current is not None:
+            self.links.append({
+                "href": self._current["href"],
+                "title": " ".join(" ".join(self._current["text"]).split()),
+            })
+            self._current = None
+
+
+class IndistreetFestivalSearchRequest(BaseModel):
+    festival_name: str = Field(min_length=2, max_length=120)
+    year: int | None = Field(default=None, ge=1950, le=2100)
+
+
+@router.post("/indistreet/search")
+async def search_indistreet_festivals(payload: IndistreetFestivalSearchRequest):
+    """Search Indistreet's public program index by festival name."""
+    index_url = "https://indistreet.com/en/programs"
+    try:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(20.0),
+            follow_redirects=True,
+            headers={"User-Agent": "PocketSpotifyAssistant/0.5"},
+        ) as client:
+            response = await client.get(index_url)
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail="Indistreet 페스티벌 목록을 가져오지 못했습니다.") from exc
+
+    if response.is_error:
+        raise HTTPException(status_code=502, detail=f"Indistreet 응답 오류: HTTP {response.status_code}")
+
+    parser = _ProgramLinkParser()
+    parser.feed(response.text)
+    query = re.sub(r"[^a-z0-9가-힣]", "", payload.festival_name.casefold())
+    candidates = {}
+    for link in parser.links:
+        href = urljoin(index_url, link["href"])
+        parsed = urlparse(href)
+        match = re.fullmatch(r"/(?:en/)?programs/([^/]+)/?", parsed.path)
+        if not match:
+            continue
+        slug = match.group(1)
+        if slug in {"", "new"}:
+            continue
+        title = link["title"]
+        normalized = re.sub(r"[^a-z0-9가-힣]", "", title.casefold())
+        if not normalized:
+            continue
+        if payload.year and str(payload.year) not in (title + " " + slug):
+            continue
+        if query in normalized or normalized in query:
+            score = 1.0
+        else:
+            score = SequenceMatcher(None, query, normalized).ratio()
+        if score < 0.48:
+            continue
+        timetable_url = href.rstrip("/") + "/timetable"
+        candidates[timetable_url] = {
+            "festival_name": title or slug,
+            "program_url": href,
+            "timetable_url": timetable_url,
+            "score": round(score, 3),
+        }
+
+    ranked = sorted(candidates.values(), key=lambda item: item["score"], reverse=True)[:10]
+    if not ranked:
+        raise HTTPException(
+            status_code=404,
+            detail="Indistreet에서 해당 페스티벌을 찾지 못했습니다. 이름이나 연도를 확인해 주세요.",
+        )
+    return {
+        "query": payload.festival_name,
+        "candidates": ranked,
+        "auto_selected": ranked[0] if len(ranked) == 1 or ranked[0]["score"] >= 0.92 else None,
+        "source": "Indistreet",
+        "source_url": index_url,
+    }
