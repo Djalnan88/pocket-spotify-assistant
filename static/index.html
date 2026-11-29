@@ -73,6 +73,11 @@
       <input id="festivalName" placeholder="예: Pentaport Rock Festival" maxlength="120">
     </div>
     <div class="field">
+      <label for="festivalTimetableUrl">Indistreet 타임테이블 URL (선택)</label>
+      <input id="festivalTimetableUrl" type="url" placeholder="https://indistreet.com/en/programs/.../timetable" maxlength="2000">
+      <p class="status">URL을 입력하면 공연 날짜를 기준으로 setlist.fm 후보를 자동 검색합니다.</p>
+    </div>
+    <div class="field">
       <label for="festivalYear">개최 연도 (선택)</label>
       <input id="festivalYear" type="number" min="1950" max="2100" placeholder="예: 2026">
     </div>
@@ -82,7 +87,7 @@
       <p class="status">한 줄에 아티스트 한 팀씩 입력하세요. 쉼표로 구분해도 됩니다.</p>
     </div>
     <div class="row wrap">
-      <button id="festivalPreviewBtn" type="button">공연 후보 검색</button>
+      <button id="festivalPreviewBtn" type="button">타임테이블 기반 공연 검색</button>
     </div>
     <p id="festivalStatus" class="status" aria-live="polite"></p>
     <div id="festivalPreview"></div>
@@ -267,13 +272,16 @@ $("festivalPreviewBtn").onclick=async()=>{
   $("festivalPreviewBtn").disabled=true;
   setStatus("festivalStatus","아티스트별 공연 후보를 검색하는 중…");
   try{
-    const data=await api("/setlists/festival/by-artists/search",{method:"POST",body:JSON.stringify({
-      festival_name:festivalName,artists,year:yearValue?Number(yearValue):null
-    })});
-    festivalSearchState={festivalName,artists,year:yearValue?Number(yearValue):null};
+    const timetableUrl=$("festivalTimetableUrl").value.trim();
+    const endpoint=timetableUrl?"/setlists/festival/by-timetable/search":"/setlists/festival/by-artists/search";
+    const body=timetableUrl
+      ?{timetable_url:timetableUrl,artists}
+      :{festival_name:festivalName,artists,year:yearValue?Number(yearValue):null};
+    const data=await api(endpoint,{method:"POST",body:JSON.stringify(body)});
+    festivalSearchState={festivalName:data.festival_name||festivalName,artists,year:yearValue?Number(yearValue):null};
     const area=$("festivalPreview");area.replaceChildren();
     const intro=document.createElement("p");intro.className="status";
-    intro.textContent="검색된 공연은 페스티벌 소속이 자동 확인된 결과가 아닙니다. 날짜와 공연장을 확인해 각 아티스트의 공연을 직접 선택해 주세요.";
+    intro.textContent=timetableUrl?"타임테이블의 공연 날짜와 일치하는 setlist.fm 결과를 검색했습니다. 후보가 하나면 자동 선택했고, 여러 개면 직접 확인해 주세요.":"검색된 공연은 페스티벌 소속이 자동 확인된 결과가 아닙니다. 날짜와 공연장을 확인해 각 아티스트의 공연을 직접 선택해 주세요.";
     area.append(intro);
     const selectors={};
     data.artists.forEach(result=>{
@@ -288,6 +296,7 @@ $("festivalPreviewBtn").onclick=async()=>{
       result.candidates.forEach(candidate=>{
         const option=document.createElement("option");option.value=candidate.id;
         option.textContent=(candidate.event_date||"날짜 미상")+" · "+(candidate.venue||"공연장 미상")+" · "+(candidate.city||"도시 미상")+" · "+candidate.song_count+"곡";
+        if(candidate.id===result.auto_selected_id)option.selected=true;
         select.append(option);
       });
       selectors[result.artist]=select;
@@ -321,7 +330,7 @@ $("festivalPreviewBtn").onclick=async()=>{
       finally{confirm.disabled=false;}
     };
     area.append(confirm);
-    setStatus("festivalStatus",data.artists.reduce((n,a)=>n+a.candidates.length,0)+"개 공연 후보를 찾았습니다. 올바른 공연을 선택해 주세요.","ok");
+    setStatus("festivalStatus",data.artists.reduce((n,a)=>n+a.candidates.length,0)+"개 공연 후보를 찾았습니다. 자동 선택된 공연을 확인하고 매칭을 진행해 주세요.","ok");
   }catch(err){setStatus("festivalStatus",err.message,"error");}
   finally{$("festivalPreviewBtn").disabled=false;}
 };
