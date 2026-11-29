@@ -275,39 +275,32 @@ function renderArtistSelection(artists) {
 }
 function renderSetlistChoices(result,selectedArtists) {
   const area=$("festivalResult");area.replaceChildren();
-  const intro=document.createElement("p");intro.className="status";intro.textContent="아티스트를 누르면 해당 아티스트의 공연 목록이 펼쳐집니다. 날짜와 공연장을 확인해 셋리스트를 선택하세요.";area.append(intro);
+  const intro=document.createElement("p");intro.className="status";intro.textContent="각 아티스트의 공연 목록에서 원하는 공연을 드롭다운으로 선택하세요.";area.append(intro);
   const selectors={};
   result.artists.forEach(item=>{
-    const accordion=document.createElement("details");accordion.className="event-accordion";
-    const summary=document.createElement("summary");
-    summary.textContent=item.artist+" · "+item.candidates.length+"개 공연";
-    accordion.append(summary);
+    const group=document.createElement("div");group.className="field";
+    const label=document.createElement("label");label.textContent=item.artist+" 공연 목록";
+    const select=document.createElement("select");select.style.marginTop="6px";
     if(!item.candidates.length){
-      const empty=document.createElement("p");empty.className="status error";empty.textContent="일치하는 setlist.fm 공연을 찾지 못했습니다.";
-      const content=document.createElement("div");content.append(empty);accordion.append(content);area.append(accordion);return;
+      const option=document.createElement("option");option.value="";option.textContent="일치하는 공연을 찾지 못했습니다.";select.append(option);select.disabled=true;
+    } else {
+      const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent="공연을 선택하세요";select.append(placeholder);
+      item.candidates.forEach(candidate=>{
+        const option=document.createElement("option");option.value=candidate.id;
+        option.textContent=(candidate.event_date||"날짜 미상")+" · "+(candidate.venue||"공연장 미상")+" · "+(candidate.city||"도시 미상")+" · "+(candidate.song_count??0)+"곡";
+        if(candidate.id===item.auto_selected_id)option.selected=true;
+        select.append(option);
+      });
     }
-    const content=document.createElement("div");
-    const group=document.createElement("div");group.style.cssText="display:grid;gap:8px;margin-top:8px";
-    const radioName="setlist-"+Math.random().toString(36).slice(2);
-    item.candidates.forEach((candidate,index)=>{
-      const label=document.createElement("label");
-      label.style.cssText="display:flex;gap:10px;align-items:flex-start;padding:11px;border:1px solid var(--line);border-radius:10px;background:var(--panel);cursor:pointer";
-      const radio=document.createElement("input");radio.type="radio";radio.name=radioName;radio.value=candidate.id;radio.style.cssText="width:auto;margin-top:4px;flex:none";
-      if(candidate.id===item.auto_selected_id || (!item.auto_selected_id&&index===0))radio.checked=true;
-      const detail=document.createElement("span");detail.style.cssText="display:block;min-width:0";
-      const title=document.createElement("strong");title.textContent=(candidate.event_date||"날짜 미상")+" · "+(candidate.venue||"공연장 미상");
-      const meta=document.createElement("span");meta.className="status";meta.style.display="block";meta.textContent=(candidate.city||"도시 미상")+" · "+(candidate.song_count??0)+"곡";
-      const source=document.createElement("a");source.href=candidate.url||"https://www.setlist.fm/";source.target="_blank";source.rel="noopener";source.textContent="setlist.fm 원본 보기";source.style.display="inline-block";source.style.marginTop="4px";
-      source.onclick=event=>event.stopPropagation();
-      detail.append(title,meta,source);label.append(radio,detail);group.append(label);
-    });
-    content.append(group);accordion.append(content);area.append(accordion);
-    selectors[item.artist]=()=>group.querySelector('input[type="radio"]:checked')?.value||"";
-    if(item.candidates.length===1)accordion.open=true;
+    const source=document.createElement("a");source.target="_blank";source.rel="noopener";source.textContent="선택한 셋리스트 원본 보기";source.style.display="inline-block";source.style.marginTop="6px";
+    const update=()=>{const candidate=item.candidates.find(c=>c.id===select.value);source.href=candidate?.url||"#";source.style.visibility=candidate?"visible":"hidden";};
+    select.onchange=update;update();
+    group.append(label,select,source);area.append(group);
+    selectors[item.artist]=select;
   });
   const confirm=document.createElement("button");confirm.textContent="선택한 공연의 곡 매칭하기";confirm.style.marginTop="14px";
   confirm.onclick=async()=>{
-    const selectedSetlists={};Object.entries(selectors).forEach(([artist,getId])=>{const id=getId();if(id)selectedSetlists[artist]=id;});
+    const selectedSetlists={};Object.entries(selectors).forEach(([artist,select])=>{if(select.value)selectedSetlists[artist]=select.value;});
     if(!Object.keys(selectedSetlists).length){setStatus("festivalStatus","최소 한 팀의 공연 후보를 선택해 주세요.","error");return;}
     confirm.disabled=true;setStatus("festivalStatus","셋리스트를 읽고 Spotify 곡을 매칭하는 중…");
     try{
