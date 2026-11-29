@@ -162,96 +162,119 @@ async def get_indistreet_timetable(payload: IndistreetTimetableRequest):
 
 
 class _ProgramLinkParser(HTMLParser):
-    """Collect program-card links and their visible text."""
+    """Collect program links and headings from the Indistreet index."""
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.links = []
-        self._current = None
+        self.headings = []
+        self._anchor = None
+        self._heading = None
 
     def handle_starttag(self, tag, attrs):
-        if tag == "a":
-            href = dict(attrs).get("href")
-            if href:
-                self._current = {"href": href, "text": []}
+        attrs = dict(attrs)
+        if tag == "a" and attrs.get("href"):
+            self._anchor = {"href": attrs["href"], "text": []}
+        elif tag in {"h2", "h3", "h4"}:
+            self._heading = []
 
     def handle_data(self, data):
-        if self._current is not None:
-            self._current["text"].append(data)
+        if self._anchor is not None:
+            self._anchor["text"].append(data)
+        if self._heading is not None:
+            self._heading.append(data)
 
     def handle_endtag(self, tag):
-        if tag == "a" and self._current is not None:
-            self.links.append({
-                "href": self._current["href"],
-                "title": " ".join(" ".join(self._current["text"]).split()),
-            })
-            self._current = None
+        if tag == "a" and self._anchor is not None:
+            self.links.append({"href": self._anchor["href"], "title": " ".join(" ".join(self._anchor["text"]).split())})
+            self._anchor = None
+        elif tag in {"h2", "h3", "h4"} and self._heading is not None:
+            title = " ".join(" ".join(self._heading).split())
+            if title:
+                self.headings.append(title)
+            self._heading = None
+
+
+def _guess_region(text: str) -> str:
+    """Best-effort region classification from event title and URL."""
+    value = text.casefold()
+    groups = [
+        ("대한민국 · 서울", ("seoul", "서울")),
+        ("대한민국 · 인천", ("incheon", "인천")),
+        ("대한민국 · 부산", ("busan", "부산")),
+        ("대한민국 · 대구", ("daegu", "대구")),
+        ("대한민국 · 경기", ("gyeonggi", "경기", "고양", "파주", "수원")),
+        ("대한민국 · 강원", ("gangwon", "강원")),
+        ("대한민국 · 제주", ("jeju", "제주")),
+        ("일본", ("japan", "일본", "tokyo", "osaka", "sapporo")),
+    ]
+    for label, tokens in groups:
+        if any(token in value for token in tokens):
+            return label
+    return "지역 정보 없음"
 
 
 class IndistreetFestivalSearchRequest(BaseModel):
-    festival_name: str = Field(min_length=2, max_length=120)
-    year: int | None = Field(default=None, ge=1950, le=2100)
+    festival_name: str = Field(default="", max_length=120)
+    year: int = Field(ge=1950, le=2100)
+    region: str | None = Field(default=None, max_length=80)
 
 
 @router.post("/indistreet/search")
 async def search_indistreet_festivals(payload: IndistreetFestivalSearchRequest):
-    """Search Indistreet's public program index by festival name."""
+    """List festival programs for a year, with optional keyword and region filters."""
     index_url = "https://indistreet.com/en/programs"
     try:
-        async with httpx.AsyncClient(
-            timeout=httpx.Timeout(20.0),
-            follow_redirects=True,
-            headers={"User-Agent": "PocketSpotifyAssistant/0.5"},
-        ) as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(25.0), follow_redirects=True,
+            headers={"User-Agent": "PocketSpotifyAssistant/0.6"}) as client:
             response = await client.get(index_url)
     except httpx.HTTPError as exc:
         raise HTTPException(status_code=502, detail="Indistreet 페스티벌 목록을 가져오지 못했습니다.") from exc
-
     if response.is_error:
         raise HTTPException(status_code=502, detail=f"Indistreet 응답 오류: HTTP {response.status_code}")
 
     parser = _ProgramLinkParser()
     parser.feed(response.text)
-    query = re.sub(r"[^a-z0-9가-힣]", "", payload.festival_name.casefold())
-    candidates = {}
+    program_links = []
     for link in parser.links:
         href = urljoin(index_url, link["href"])
         parsed = urlparse(href)
-        match = re.fullmatch(r"/(?:en/)?programs/([^/]+)/?", parsed.path)
-        if not match:
+        if not re.fullmatch(r"/(?:en/)?programs/[^/]+/?", parsed.path):
             continue
-        slug = match.group(1)
-        if slug in {"", "new"}:
-            continue
-        title = link["title"]
-        normalized = re.sub(r"[^a-z0-9가-힣]", "", title.casefold())
-        if not normalized:
-            continue
-        if payload.year and str(payload.year) not in (title + " " + slug):
-            continue
-        if query in normalized or normalized in query:
-            score = 1.0
-        else:
-            score = SequenceMatcher(None, query, normalized).ratio()
-        if score < 0.48:
-            continue
-        timetable_url = href.rstrip("/") + "/timetable"
-        candidates[timetable_url] = {
-            "festival_name": title or slug,
-            "program_url": href,
-            "timetable_url": timetable_url,
-            "score": round(score, 3),
-        }
+        if href.rstrip("/") not in {item["program_url"] for item in program_links}:
+            program_links.append({"program_url": href.rstrip("/"), "link_title": link["title"]})
 
-    ranked = sorted(candidates.values(), key=lambda item: item["score"], reverse=True)[:10]
-    if not ranked:
-        raise HTTPException(
-            status_code=404,
-            detail="Indistreet에서 해당 페스티벌을 찾지 못했습니다. 이름이나 연도를 확인해 주세요.",
-        )
+    # Program cards commonly render their title outside the image anchor.
+    # Pairing headings and program links by document order handles that markup.
+    headings = [h for h in parser.headings if h.casefold() not in {"event series", "festivals"}]
+    for index, item in enumerate(program_links):
+        item["festival_name"] = item["link_title"] or (headings[index] if index < len(headings) else "")
+    query = re.sub(r"[^a-z0-9가-힣]", "", payload.festival_name.casefold())
+    candidates = []
+    for item in program_links:
+        title = item["festival_name"] or item["program_url"].rsplit("/", 1)[-1]
+        haystack = title + " " + item["program_url"]
+        if str(payload.year) not in haystack:
+            continue
+        normalized = re.sub(r"[^a-z0-9가-힣]", "", title.casefold())
+        if query and query not in normalized and normalized not in query and SequenceMatcher(None, query, normalized).ratio() < 0.35:
+            continue
+        region = _guess_region(haystack)
+        if payload.region and payload.region not in region and payload.region not in haystack:
+            continue
+        program_url = item["program_url"]
+        candidates.append({
+            "festival_name": title,
+            "program_url": program_url,
+            "timetable_url": program_url + "/timetable",
+            "region": region,
+            "year": payload.year,
+        })
+    candidates.sort(key=lambda item: (item["region"], item["festival_name"].casefold()))
     return {
-        "query": payload.festival_name,
-        "candidates": ranked,
-        "auto_selected": ranked[0] if len(ranked) == 1 or ranked[0]["score"] >= 0.92 else None,
+        "year": payload.year,
+        "region": payload.region,
+        "candidates": candidates[:100],
         "source": "Indistreet",
         "source_url": index_url,
+        "note": "지역은 프로그램 제목과 URL에서 추정한 값이며, 지역 정보가 없는 행사는 별도 표시됩니다.",
     }
