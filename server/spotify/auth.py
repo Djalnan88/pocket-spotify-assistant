@@ -39,7 +39,7 @@ def _settings_or_error():
     if not settings.spotify_client_id or not settings.spotify_client_secret:
         raise HTTPException(
             status_code=503,
-            detail="Spotify credentials are not configured. Set SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET.",
+            detail="Spotify 연결 설정이 완료되지 않았습니다. 앱 관리자에게 설정을 확인해 달라고 요청해 주세요.",
         )
     return settings
 
@@ -75,13 +75,13 @@ async def callback(
 ) -> RedirectResponse:
     """Validate OAuth state, exchange the code, and store tokens in memory."""
     if error:
-        raise HTTPException(status_code=400, detail=f"Spotify authorization failed: {error}")
+        raise HTTPException(status_code=400, detail="Spotify 계정 연결이 취소되었거나 완료되지 않았습니다. 다시 연결해 주세요.")
     if not code or not state:
-        raise HTTPException(status_code=400, detail="Missing OAuth code or state.")
+        raise HTTPException(status_code=400, detail="Spotify 연결 정보가 올바르지 않습니다. 다시 연결해 주세요.")
 
     expires_at = _pending_states.pop(state, None)
     if expires_at is None or expires_at < time.time():
-        raise HTTPException(status_code=400, detail="Invalid or expired OAuth state. Please try /auth/login again.")
+        raise HTTPException(status_code=400, detail="Spotify 연결 시간이 초과되었습니다. 상단의 Spotify 연결 버튼을 눌러 다시 연결해 주세요.")
 
     settings = _settings_or_error()
     auth = httpx.BasicAuth(settings.spotify_client_id, settings.spotify_client_secret)
@@ -102,7 +102,7 @@ async def callback(
     if response.is_error:
         raise HTTPException(
             status_code=502,
-            detail="Spotify token exchange failed. Check the app credentials and exact Redirect URI.",
+            detail="Spotify 계정 연결에 실패했습니다. 잠시 후 다시 시도하거나 앱 관리자에게 문의해 주세요.",
         )
 
     token_data = response.json()
@@ -130,13 +130,13 @@ async def get_access_token(request: Request) -> str:
     session_id = request.cookies.get("psa_session")
     session = _sessions.get(session_id or "")
     if not session:
-        raise HTTPException(status_code=401, detail="Not connected to Spotify. Open /auth/login first.")
+        raise HTTPException(status_code=401, detail="Spotify 계정 연결이 필요합니다. 상단의 'Spotify 연결' 버튼을 눌러주세요.")
 
     if session.get("expires_at", 0) <= time.time() + 60:
         refresh_token = session.get("refresh_token")
         if not refresh_token:
             _sessions.pop(session_id, None)
-            raise HTTPException(status_code=401, detail="Spotify session expired. Please connect again.")
+            raise HTTPException(status_code=401, detail="Spotify 연결이 만료되었습니다. 상단의 'Spotify 연결' 버튼을 눌러 다시 연결해 주세요.")
 
         settings = _settings_or_error()
         auth = httpx.BasicAuth(settings.spotify_client_id, settings.spotify_client_secret)
@@ -150,7 +150,7 @@ async def get_access_token(request: Request) -> str:
 
         if response.is_error:
             _sessions.pop(session_id, None)
-            raise HTTPException(status_code=401, detail="Could not refresh Spotify session. Please connect again.")
+            raise HTTPException(status_code=401, detail="Spotify 연결을 갱신하지 못했습니다. 상단의 'Spotify 연결' 버튼을 눌러 다시 연결해 주세요.")
 
         refreshed = response.json()
         session.update(refreshed)
