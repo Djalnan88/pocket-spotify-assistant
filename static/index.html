@@ -22,6 +22,14 @@
     .track-info{min-width:0;flex:1}.track-title{font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .track-meta{color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .preview{background:#18251c;border:1px solid #31563b;border-radius:12px;padding:14px;margin-top:14px}
+    .event-accordion{border:1px solid var(--line);border-radius:12px;margin:10px 0;overflow:hidden;background:var(--panel2)}
+    .event-accordion summary{cursor:pointer;list-style:none;padding:15px 17px;font-weight:700;display:flex;align-items:center;justify-content:space-between}
+    .event-accordion summary::-webkit-details-marker{display:none}
+    .event-accordion summary::after{content:"＋";color:var(--green);font-size:20px;font-weight:500}
+    .event-accordion[open] summary{border-bottom:1px solid var(--line)}
+    .event-accordion[open] summary::after{content:"−"}
+    .event-accordion>div{padding:4px 15px 15px}
+
     a{color:var(--green)}.empty{color:var(--muted);padding:18px 0;text-align:center}
     @media(max-width:560px){main{padding:18px 12px 48px}.panel{padding:14px}header{align-items:flex-start}.row.mobile-stack{align-items:stretch;flex-direction:column}}
   </style>
@@ -36,11 +44,9 @@
 
   <section class="panel">
     <h2>공연 선택</h2>
-    <div class="row" style="margin-bottom:14px">
-      <button id="festivalModeBtn" type="button">페스티벌</button>
-      <button id="concertModeBtn" type="button" class="secondary">아티스트 공연</button>
-    </div>
-    <div id="festivalMode">
+    <details class="event-accordion" id="festivalAccordion">
+      <summary>페스티벌</summary>
+      <div id="festivalMode">
     <h3>페스티벌 선택</h3>
     <div id="festivalSearchControls">
       <p class="status">연도를 먼저 선택하면 해당 연도에 등록된 페스티벌을 불러옵니다. 지역과 이름으로 목록을 좁힐 수 있습니다.</p>
@@ -73,8 +79,11 @@
     <p id="festivalStatus" class="status" aria-live="assertive"></p>
     <div id="selectedFestival" class="preview" hidden></div>
     <div id="festivalResult"></div>
-    </div>
-    <div id="concertMode" hidden>
+      </div>
+    </details>
+    <details class="event-accordion" id="concertAccordion">
+      <summary>아티스트 공연</summary>
+      <div id="concertMode">
       <p class="status">아티스트와 연도를 입력하면 setlist.fm에서 해당 아티스트의 공연을 직접 검색합니다.</p>
       <div class="field">
         <label for="concertArtist">아티스트 이름</label>
@@ -87,7 +96,8 @@
       <button id="searchConcertBtn" type="button">setlist.fm에서 공연 검색</button>
       <div id="concertStatus" class="status" aria-live="assertive"></div>
       <div id="concertCandidates"></div>
-    </div>
+      </div>
+    </details>
   </section>
 
   <section class="panel">
@@ -111,15 +121,15 @@ let currentFestival = null;
 let previewReady = false;
 
 
-function setMode(mode) {
-  const festival=mode==="festival";
-  $("festivalMode").hidden=!festival;
-  $("concertMode").hidden=festival;
-  $("festivalModeBtn").className=festival?"":"secondary";
-  $("concertModeBtn").className=festival?"secondary":"";
-}
-$("festivalModeBtn").onclick=()=>setMode("festival");
-$("concertModeBtn").onclick=()=>setMode("concert");
+// Keep the event chooser compact: opening one accordion closes the other.
+["festivalAccordion","concertAccordion"].forEach(id=>{
+  const accordion=$(id);
+  accordion.addEventListener("toggle",()=>{
+    if(!accordion.open)return;
+    const other=$(id==="festivalAccordion"?"concertAccordion":"festivalAccordion");
+    other.open=false;
+  });
+});
 
 function renderConcertCandidates(data) {
   const root=$("concertCandidates");root.replaceChildren();
