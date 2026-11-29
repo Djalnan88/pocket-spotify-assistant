@@ -11,6 +11,7 @@ from server.setlist.matcher import match_song
 from server.setlist.parser import extract_songs, summarize_setlist
 from server.setlist.nl_parser import parse_festival_request
 from server.setlist.festival_matcher import normalize_name, score_festival_match
+from server.festival.indistreet import fetch_indistreet_timetable
 
 router = APIRouter(prefix="/setlists", tags=["setlists"])
 
@@ -381,4 +382,93 @@ async def preview_festival(request: Request, payload: FestivalPreviewRequest):
         "playlist_track_uris": [track["uri"] for track in matched],
         "attribution": "https://www.setlist.fm/",
         "note": "Only high-confidence matches are included. Review candidates and missing songs before approval.",
+    }
+
+
+class IndistreetFestivalSearchRequest(BaseModel):
+    timetable_url: str = Field(min_length=1, max_length=2000)
+    artists: list[str] = Field(min_length=1, max_length=30)
+
+
+@router.post("/festival/by-timetable/search")
+async def search_festival_setlists_by_timetable(payload: IndistreetFestivalSearchRequest):
+    """Match timetable performances to setlist.fm records on the exact performance date."""
+    timetable = await fetch_indistreet_timetable(payload.timetable_url)
+    requested_artists = [artist.strip() for artist in payload.artists if artist.strip()]
+    if not requested_artists:
+        raise HTTPException(status_code=422, detail="Provide at least one artist name.")
+
+    schedule_by_artist: dict[str, list[dict[str, Any]]] = {}
+    for performance in timetable["performances"]:
+        for timetable_artist in performance["artists"]:
+            key = normalize_name(timetable_artist)
+            schedule_by_artist.setdefault(key, []).append(performance)
+
+    results = []
+    auto_selected: dict[str, str] = {}
+    for artist in requested_artists:
+        scheduled = schedule_by_artist.get(normalize_name(artist), [])
+        if not scheduled:
+            results.append({
+                "artist": artist,
+                "status": "not_in_timetable",
+                "timetable_performance": None,
+                "candidates": [],
+            })
+            continue
+
+        # An artist may appear more than once in a festival schedule.
+        artist_candidates: dict[str, dict[str, Any]] = {}
+        schedule_details = []
+        for performance in scheduled:
+            try:
+                event_date = datetime.strptime(performance["date"], "%Y-%m-%d").strftime("%d-%m-%Y")
+            except (KeyError, ValueError):
+                continue
+
+            schedule_details.append(performance)
+            try:
+                response = await setlist_get("/search/setlists", {
+                    "artistName": artist,
+                    "date": event_date,
+                    "p": 1,
+                })
+            except HTTPException as exc:
+                if exc.status_code == 404:
+                    continue
+                raise
+
+            for item in _as_setlist_list(response.get("setlist")):
+                summary = summarize_setlist(item)
+                if summary.get("event_date") != event_date:
+                    continue
+                item_artist = normalize_name(summary.get("artist") or "")
+                if item_artist and item_artist != normalize_name(artist):
+                    continue
+                if summary.get("id"):
+                    artist_candidates[summary["id"]] = summary
+
+        candidates = list(artist_candidates.values())
+        selected_id = candidates[0]["id"] if len(candidates) == 1 else None
+        if selected_id:
+            auto_selected[artist] = selected_id
+
+        results.append({
+            "artist": artist,
+            "status": "auto_match" if selected_id else ("ambiguous" if candidates else "setlist_not_found"),
+            "timetable_performance": schedule_details,
+            "candidates": candidates,
+            "auto_selected_id": selected_id,
+        })
+
+    return {
+        "festival_name": timetable["festival_name"],
+        "source_url": timetable["source_url"],
+        "source": timetable["source"],
+        "performance_count": timetable["performance_count"],
+        "artists": results,
+        "auto_selected_setlists": auto_selected,
+        "selection_required": any(len(row["candidates"]) != 1 for row in results),
+        "attribution": "https://www.setlist.fm/",
+        "note": "Candidates are restricted to the exact timetable performance date. A unique result is preselected; multiple or missing results require review.",
     }
