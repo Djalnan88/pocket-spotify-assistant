@@ -28,12 +28,12 @@ class PlaylistDraft(BaseModel):
 def validate_draft(draft: PlaylistDraft) -> list[str]:
     name = draft.name.strip()
     if not name:
-        raise HTTPException(status_code=422, detail="Playlist name cannot be blank.")
+        raise HTTPException(status_code=422, detail="플레이리스트 이름을 입력해 주세요.")
     invalid = [track.uri for track in draft.tracks if not TRACK_URI_RE.fullmatch(track.uri)]
     if invalid:
         raise HTTPException(
             status_code=422,
-            detail={"message": "Every item must be a Spotify track URI.", "invalid_uris": invalid[:10]},
+            detail={"message": "플레이리스트에 올바르지 않은 곡 정보가 포함되어 있습니다.", "invalid_uris": invalid[:10]},
         )
     return [track.uri for track in draft.tracks]
 
@@ -44,9 +44,9 @@ async def current_user(request: Request):
     try:
         profile = await spotify_get(request, "/me")
     except httpx.HTTPStatusError as exc:
-        raise HTTPException(status_code=exc.response.status_code, detail="Spotify API request failed.") from exc
+        raise HTTPException(status_code=exc.response.status_code, detail="Spotify 계정 정보를 불러오지 못했습니다. 다시 연결해 주세요.") from exc
     except httpx.HTTPError as exc:
-        raise HTTPException(status_code=502, detail="Could not reach Spotify.") from exc
+        raise HTTPException(status_code=502, detail="Spotify에 연결하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.") from exc
 
     return {
         "id": profile.get("id"),
@@ -74,10 +74,10 @@ async def search_tracks(
     except httpx.HTTPStatusError as exc:
         raise HTTPException(
             status_code=exc.response.status_code,
-            detail="Spotify track search failed. Check your connection and API access.",
+            detail="Spotify에서 곡을 검색하지 못했습니다. 잠시 후 다시 시도해 주세요.",
         ) from exc
     except httpx.HTTPError as exc:
-        raise HTTPException(status_code=502, detail="Could not reach Spotify.") from exc
+        raise HTTPException(status_code=502, detail="Spotify에 연결하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.") from exc
 
     track_page = result.get("tracks", {})
     tracks = []
@@ -150,7 +150,7 @@ async def confirm_playlist(request: Request, draft: PlaylistDraft):
             ),
         ) from exc
     except httpx.HTTPError as exc:
-        raise HTTPException(status_code=502, detail="Could not complete the Spotify playlist operation.") from exc
+        raise HTTPException(status_code=502, detail="Spotify 플레이리스트 작업 중 문제가 발생했습니다. 잠시 후 다시 시도해 주세요.") from exc
 
     return {
         "created": True,
