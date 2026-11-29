@@ -113,10 +113,10 @@ class IndistreetTimetableRequest(BaseModel):
     url: str = Field(min_length=1, max_length=2000)
 
 
-@router.post("/indistreet/timetable")
-async def get_indistreet_timetable(payload: IndistreetTimetableRequest):
-    """Fetch an Indistreet festival page and return its structured timetable."""
-    parsed = urlparse(payload.url)
+
+async def fetch_indistreet_timetable(url: str) -> dict:
+    """Fetch and parse a public Indistreet timetable URL."""
+    parsed = urlparse(url)
     if parsed.scheme != "https" or parsed.hostname not in INDISTREET_HOSTS:
         raise HTTPException(status_code=422, detail="Only https://indistreet.com festival pages are supported.")
 
@@ -126,7 +126,7 @@ async def get_indistreet_timetable(payload: IndistreetTimetableRequest):
             follow_redirects=True,
             headers={"User-Agent": "PocketSpotifyAssistant/0.4"},
         ) as client:
-            response = await client.get(payload.url)
+            response = await client.get(url)
     except httpx.HTTPError as exc:
         raise HTTPException(status_code=502, detail="Indistreet 페이지를 가져오지 못했습니다.") from exc
 
@@ -141,14 +141,10 @@ async def get_indistreet_timetable(payload: IndistreetTimetableRequest):
 
     performances = parse_indistreet_html(response.text)
     if not performances:
-        raise HTTPException(
-            status_code=404,
-            detail="페이지에서 공연 타임테이블을 찾지 못했습니다. 타임테이블이 공개된 Indistreet 페이지인지 확인해 주세요.",
-        )
+        raise HTTPException(status_code=404, detail="페이지에서 공연 타임테이블을 찾지 못했습니다.")
 
     title_match = re.search(r"<title[^>]*>(.*?)</title>", response.text, re.IGNORECASE | re.DOTALL)
     title = re.sub(r"\\s+", " ", title_match.group(1)).strip() if title_match else "Indistreet Festival"
-
     return {
         "festival_name": title,
         "source_url": str(response.url),
@@ -156,3 +152,8 @@ async def get_indistreet_timetable(payload: IndistreetTimetableRequest):
         "performances": performances,
         "performance_count": len(performances),
     }
+
+@router.post("/indistreet/timetable")
+async def get_indistreet_timetable(payload: IndistreetTimetableRequest):
+    """Fetch an Indistreet festival page and return its structured timetable."""
+    return await fetch_indistreet_timetable(payload.url)
