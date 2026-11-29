@@ -261,7 +261,7 @@ async function loadFestivalPlaylist(candidate) {
   finally{$("festivalCandidates").querySelectorAll("button").forEach(button=>button.disabled=false);}
 }
 function renderArtistSelection(artists) {
-  const area=$(targetId);area.replaceChildren();
+  const area=$("festivalResult");area.replaceChildren();
   const heading=document.createElement("h3");heading.textContent="아티스트 선택";area.append(heading);
   const note=document.createElement("p");note.className="status";note.textContent="기본값은 전체 선택입니다. 원하는 팀만 남기거나 전체 공연을 한 번에 선택할 수 있어요.";area.append(note);
   const controls=document.createElement("div");controls.className="row";
@@ -338,7 +338,7 @@ function renderSetlistChoices(result,selectedArtists) {
   area.append(confirm);
 }
 function renderFestivalTracks(data, targetId="festivalResult") {
-  const area=$("festivalResult");area.replaceChildren();
+  const area=$(targetId);area.replaceChildren();
   const matched=data.matched_tracks||[];
   const reviewCount=(data.needs_review||[]).length;
   const missingCount=(data.missing_tracks||[]).length;
