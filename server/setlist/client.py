@@ -12,7 +12,7 @@ def _headers() -> dict[str, str]:
     if not key:
         raise HTTPException(
             status_code=503,
-            detail="setlist.fm API key is missing. Set SETLISTFM_API_KEY in your local .env file.",
+            detail="셋리스트 검색 설정이 누락되었습니다. 앱 관리자에게 문의해 주세요.",
         )
     return {"x-api-key": key, "Accept": "application/json"}
 
@@ -25,9 +25,9 @@ async def setlist_get(path: str, params: dict | None = None) -> dict:
             headers=_headers(),
         )
     if response.status_code == 404:
-        raise HTTPException(status_code=404, detail="No matching setlist was found.")
+        raise HTTPException(status_code=404, detail="조건에 맞는 공연 셋리스트를 찾지 못했습니다.")
     if response.status_code == 429:
-        raise HTTPException(status_code=429, detail="setlist.fm rate limit reached. Please wait and try again.")
+        raise HTTPException(status_code=429, detail="셋리스트 검색 요청이 많아 잠시 제한되었습니다. 잠시 후 다시 시도해 주세요.")
     if response.is_error:
-        raise HTTPException(status_code=502, detail="setlist.fm request failed. Check your API key and query.")
+        raise HTTPException(status_code=502, detail="셋리스트 검색 중 문제가 발생했습니다. 잠시 후 다시 시도해 주세요.")
     return response.json()
