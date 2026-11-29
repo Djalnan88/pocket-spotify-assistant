@@ -120,7 +120,7 @@ async def fetch_indistreet_timetable(url: str) -> dict:
     """Fetch and parse a public Indistreet timetable URL."""
     parsed = urlparse(url)
     if parsed.scheme != "https" or parsed.hostname not in INDISTREET_HOSTS:
-        raise HTTPException(status_code=422, detail="Only https://indistreet.com festival pages are supported.")
+        raise HTTPException(status_code=422, detail="Indistreet 페스티벌 페이지 주소를 확인해 주세요.")
 
     try:
         async with httpx.AsyncClient(
@@ -133,17 +133,17 @@ async def fetch_indistreet_timetable(url: str) -> dict:
         raise HTTPException(status_code=502, detail="Indistreet 페이지를 가져오지 못했습니다.") from exc
 
     if response.url.host not in INDISTREET_HOSTS:
-        raise HTTPException(status_code=422, detail="Unexpected redirect outside Indistreet.")
+        raise HTTPException(status_code=422, detail="안전하지 않은 페이지로 이동되어 요청을 중단했습니다.")
     if response.status_code == 404:
         raise HTTPException(status_code=404, detail="Indistreet 페스티벌 페이지를 찾지 못했습니다.")
     if response.is_error:
-        raise HTTPException(status_code=502, detail=f"Indistreet 응답 오류: HTTP {response.status_code}")
+        raise HTTPException(status_code=502, detail=f"Indistreet에서 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.")
     if len(response.content) > MAX_HTML_BYTES:
-        raise HTTPException(status_code=413, detail="Indistreet 페이지가 너무 큽니다.")
+        raise HTTPException(status_code=413, detail="페이지 정보가 너무 커서 읽을 수 없습니다.")
 
     performances = parse_indistreet_html(response.text)
     if not performances:
-        raise HTTPException(status_code=404, detail="페이지에서 공연 타임테이블을 찾지 못했습니다.")
+        raise HTTPException(status_code=404, detail="해당 페이지에서 공연 타임테이블을 찾지 못했습니다.")
 
     title_match = re.search(r"<title[^>]*>(.*?)</title>", response.text, re.IGNORECASE | re.DOTALL)
     title = re.sub(r"\\s+", " ", title_match.group(1)).strip() if title_match else "Indistreet Festival"
@@ -230,7 +230,7 @@ async def search_indistreet_festivals(payload: IndistreetFestivalSearchRequest):
     except httpx.HTTPError as exc:
         raise HTTPException(status_code=502, detail="Indistreet 페스티벌 목록을 가져오지 못했습니다.") from exc
     if response.is_error:
-        raise HTTPException(status_code=502, detail=f"Indistreet 응답 오류: HTTP {response.status_code}")
+        raise HTTPException(status_code=502, detail=f"Indistreet에서 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.")
 
     parser = _ProgramLinkParser()
     parser.feed(response.text)
