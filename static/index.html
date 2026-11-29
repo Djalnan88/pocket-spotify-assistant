@@ -99,8 +99,6 @@ function renderTracks() {
   $("playlistSummary").textContent=selectedTracks.length+"곡을 공연 순서대로 구성했습니다.";
 }
 function setFestivalCandidate(candidate) {
-  $("festivalCandidates").replaceChildren();
-  $("festivalResult").replaceChildren();
   const button=document.createElement("button");button.textContent="이 페스티벌의 셋리스트 수집";
   button.onclick=()=>loadFestivalPlaylist(candidate);
   const title=document.createElement("h3");title.textContent=candidate.festival_name;
