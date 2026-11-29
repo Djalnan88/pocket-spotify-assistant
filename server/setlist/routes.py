@@ -27,7 +27,7 @@ async def search_setlists(
 ):
     """Search concerts. Date format: dd-MM-yyyy."""
     if not any([artist, city, venue, date, year]):
-        raise HTTPException(status_code=422, detail="Provide at least one search filter.")
+        raise HTTPException(status_code=422, detail="검색 조건을 하나 이상 입력해 주세요.")
     params: dict[str, Any] = {"p": page}
     if artist:
         params["artistName"] = artist
@@ -53,7 +53,7 @@ async def search_setlists(
 async def get_setlist(setlist_id: str):
     """Fetch a complete setlist and preserve the original song order."""
     if not setlist_id or len(setlist_id) > 32:
-        raise HTTPException(status_code=422, detail="Invalid setlist id.")
+        raise HTTPException(status_code=422, detail="셋리스트 정보가 올바르지 않습니다.")
     item = await setlist_get(f"/setlist/{setlist_id}")
     return {
         **summarize_setlist(item),
@@ -136,7 +136,7 @@ async def search_festival_artist_setlists(payload: FestivalArtistsRequest):
     """Find candidate performances for each artist; never guess which is the festival."""
     artists = [artist.strip() for artist in payload.artists if artist.strip()]
     if not artists:
-        raise HTTPException(status_code=422, detail="Provide at least one artist name.")
+        raise HTTPException(status_code=422, detail="아티스트를 한 팀 이상 선택해 주세요.")
 
     results = []
     for artist in artists:
@@ -166,7 +166,7 @@ async def preview_selected_festival_setlists(request: Request, payload: Festival
     """Fetch only user-selected performances, then match their songs to Spotify."""
     artists = [artist.strip() for artist in payload.artists if artist.strip()]
     if not artists:
-        raise HTTPException(status_code=422, detail="Provide at least one artist name.")
+        raise HTTPException(status_code=422, detail="아티스트를 한 팀 이상 선택해 주세요.")
 
     matched, missing_tracks, review = [], [], []
     performances = []
@@ -185,13 +185,13 @@ async def preview_selected_festival_setlists(request: Request, payload: Festival
             continue
 
         if not re.fullmatch(r"[a-fA-F0-9]{6,32}", setlist_id):
-            raise HTTPException(status_code=422, detail=f"Invalid setlist id for {artist}.")
+            raise HTTPException(status_code=422, detail=f"{artist}의 셋리스트 정보가 올바르지 않습니다.")
 
         try:
             setlist = await setlist_get(f"/setlist/{setlist_id}")
         except HTTPException as exc:
             if exc.status_code == 404:
-                raise HTTPException(status_code=422, detail=f"Selected setlist no longer exists: {artist}.") from exc
+                raise HTTPException(status_code=422, detail=f"{artist}의 선택한 공연 셋리스트를 찾을 수 없습니다. 다시 검색해 주세요.") from exc
             raise
 
         summary = summarize_setlist(setlist)
@@ -269,7 +269,7 @@ async def preview_selected_concert(request: Request, payload: ConcertSelectionRe
     if not artist:
         raise HTTPException(status_code=422, detail="아티스트 이름을 입력해 주세요.")
     if not re.fullmatch(r"[a-fA-F0-9]{6,32}", payload.setlist_id):
-        raise HTTPException(status_code=422, detail="Invalid setlist id.")
+        raise HTTPException(status_code=422, detail="셋리스트 정보가 올바르지 않습니다.")
 
     try:
         setlist = await setlist_get(f"/setlist/{payload.setlist_id}")
@@ -359,7 +359,7 @@ async def parse_festival_timetable(payload: TimetableParseRequest):
     try:
         datetime.strptime(payload.date, "%Y-%m-%d")
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail="Invalid festival date.") from exc
+        raise HTTPException(status_code=422, detail="페스티벌 날짜 정보가 올바르지 않습니다.") from exc
     entries, rejected = parse_timetable_text(payload.text)
     return {
         "festival_name": payload.festival_name,
@@ -396,7 +396,7 @@ async def preview_festival(request: Request, payload: FestivalPreviewRequest):
     """Combine selected artist setlists in schedule order and match Spotify tracks."""
     included = [performance for performance in payload.performances if performance.include]
     if not included:
-        raise HTTPException(status_code=422, detail="Select at least one performance.")
+        raise HTTPException(status_code=422, detail="공연을 하나 이상 선택해 주세요.")
 
     schedule = []
     for performance in included:
@@ -477,7 +477,7 @@ async def search_festival_setlists_by_timetable(payload: IndistreetFestivalSearc
     timetable = await fetch_indistreet_timetable(payload.timetable_url)
     requested_artists = [artist.strip() for artist in payload.artists if artist.strip()]
     if not requested_artists:
-        raise HTTPException(status_code=422, detail="Provide at least one artist name.")
+        raise HTTPException(status_code=422, detail="아티스트를 한 팀 이상 선택해 주세요.")
 
     schedule_by_artist: dict[str, list[dict[str, Any]]] = {}
     for performance in timetable["performances"]:
