@@ -472,3 +472,123 @@ async def search_festival_setlists_by_timetable(payload: IndistreetFestivalSearc
         "attribution": "https://www.setlist.fm/",
         "note": "Candidates are restricted to the exact timetable performance date. A unique result is preselected; multiple or missing results require review.",
     }
+
+
+class FestivalAutoPreviewRequest(BaseModel):
+    timetable_url: str = Field(min_length=1, max_length=2000)
+
+
+@router.post("/festival/auto-preview")
+async def auto_preview_festival_playlist(request: Request, payload: FestivalAutoPreviewRequest):
+    """Automatically collect all timetable artists and high-confidence Spotify matches."""
+    timetable = await fetch_indistreet_timetable(payload.timetable_url)
+    schedule = sorted(
+        timetable["performances"],
+        key=lambda row: (row.get("date") or "", row.get("start_time") or "", row.get("stage") or ""),
+    )
+
+    performances = []
+    matched_tracks = []
+    missing_artists = []
+    unmatched_songs = []
+    seen_artists = set()
+
+    for scheduled in schedule:
+        try:
+            event_date = datetime.strptime(scheduled["date"], "%Y-%m-%d").strftime("%d-%m-%Y")
+        except (KeyError, ValueError):
+            continue
+
+        for artist in scheduled.get("artists", []):
+            artist_key = normalize_name(artist)
+            if not artist_key:
+                continue
+            # Preserve separate performances by the same artist if they occur on different dates/stages.
+            try:
+                response = await setlist_get("/search/setlists", {
+                    "artistName": artist,
+                    "date": event_date,
+                    "p": 1,
+                })
+            except HTTPException as exc:
+                if exc.status_code == 404:
+                    response = {}
+                else:
+                    raise
+
+            candidates = []
+            for item in _as_setlist_list(response.get("setlist")):
+                summary = summarize_setlist(item)
+                if summary.get("event_date") != event_date:
+                    continue
+                if normalize_name(summary.get("artist") or "") != artist_key:
+                    continue
+                candidates.append((item, summary))
+
+            chosen = None
+            if len(candidates) == 1:
+                chosen = candidates[0]
+            elif len(candidates) > 1:
+                stage_key = normalize_name(scheduled.get("stage") or "")
+                venue_matches = [
+                    pair for pair in candidates
+                    if stage_key and stage_key in normalize_name(pair[1].get("venue") or "")
+                ]
+                if len(venue_matches) == 1:
+                    chosen = venue_matches[0]
+
+            if not chosen:
+                if artist_key not in seen_artists:
+                    missing_artists.append({
+                        "artist": artist,
+                        "date": scheduled.get("date"),
+                        "stage": scheduled.get("stage"),
+                        "reason": "setlist_not_found" if not candidates else "ambiguous_setlist",
+                    })
+                    seen_artists.add(artist_key)
+                continue
+
+            setlist, summary = chosen
+            song_entries = []
+            for song in extract_songs(setlist):
+                result = await match_song(request, song["title"], artist)
+                if result["status"] == "matched":
+                    entry = {
+                        **song,
+                        **result["track"],
+                        "artist": artist,
+                        "event_date": event_date,
+                        "stage": scheduled.get("stage"),
+                        "setlist_url": summary.get("url"),
+                        "status": "matched",
+                    }
+                    matched_tracks.append(entry)
+                    song_entries.append(entry)
+                else:
+                    unmatched_songs.append({
+                        "artist": artist,
+                        "title": song["title"],
+                        "status": result["status"],
+                    })
+
+            performances.append({
+                "artist": artist,
+                "event_date": event_date,
+                "start_time": scheduled.get("start_time"),
+                "stage": scheduled.get("stage"),
+                "setlist_url": summary.get("url"),
+                "matched_song_count": len(song_entries),
+            })
+
+    return {
+        "festival_name": timetable["festival_name"],
+        "source_url": timetable["source_url"],
+        "performances": performances,
+        "matched_tracks": matched_tracks,
+        "missing_artists": missing_artists,
+        "unmatched_songs": unmatched_songs,
+        "performance_count": len(schedule),
+        "artist_count": len({normalize_name(name) for row in schedule for name in row.get("artists", [])}),
+        "ordering": "chronological",
+        "attribution": "https://www.setlist.fm/",
+    }
