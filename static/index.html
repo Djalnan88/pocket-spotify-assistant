@@ -96,6 +96,7 @@
       <button id="searchConcertBtn" type="button">setlist.fm에서 공연 검색</button>
       <div id="concertStatus" class="status" aria-live="assertive"></div>
       <div id="concertCandidates"></div>
+      <div id="concertTrackResults"></div>
       </div>
     </details>
   </section>
@@ -210,13 +211,23 @@ function renderTracks() {
   $("playlistSummary").textContent=selectedTracks.length+"곡을 공연 순서대로 구성했습니다.";
 }
 function setFestivalCandidate(candidate) {
-  const button=document.createElement("button");button.textContent="이 페스티벌의 셋리스트 수집";
-  button.onclick=()=>loadFestivalPlaylist(candidate);
-  const title=document.createElement("h3");title.textContent=candidate.festival_name;
-  const region=document.createElement("p");region.className="status";region.textContent=(candidate.region||"지역 정보 없음")+" · "+(candidate.year||"");
-  const link=document.createElement("a");link.href=candidate.program_url;link.target="_blank";link.rel="noopener";link.textContent="Indistreet에서 일정 보기";
-  const wrap=document.createElement("div");wrap.className="preview";wrap.append(title,region,link,document.createElement("br"),button);
-  $("festivalCandidates").append(wrap);
+  const root=$("festivalCandidates");
+  const intro=root.querySelector(".festival-candidate-intro");
+  if(!intro){
+    const note=document.createElement("p");note.className="status festival-candidate-intro";
+    note.textContent="검색된 페스티벌을 드롭다운에서 선택하세요.";root.append(note);
+    const field=document.createElement("div");field.className="field";
+    const label=document.createElement("label");label.textContent="페스티벌 목록";
+    const select=document.createElement("select");select.id="festivalCandidateSelect";
+    const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent="페스티벌을 선택하세요";select.append(placeholder);
+    const choose=document.createElement("button");choose.type="button";choose.textContent="선택한 페스티벌 불러오기";choose.disabled=true;choose.style.marginTop="10px";
+    select.onchange=()=>{choose.disabled=!select.value;};
+    choose.onclick=()=>{const selected=(window.festivalCandidatesData||[]).find(item=>item.program_url===select.value);if(selected)loadFestivalPlaylist(selected);};
+    field.append(label,select,choose);root.append(field);
+  }
+  const select=$("festivalCandidateSelect");
+  const option=document.createElement("option");option.value=candidate.program_url;option.textContent=(candidate.festival_name||"이름 미상")+" · "+(candidate.region||"지역 정보 없음")+" · "+(candidate.year||"");select.append(option);
+  window.festivalCandidatesData=window.festivalCandidatesData||[];window.festivalCandidatesData.push(candidate);
 }
 function showSelectedFestival(candidate) {
   $("festivalSearchControls").hidden=true;
@@ -371,7 +382,7 @@ $("searchFestivalBtn").onclick=async()=>{
   const year=$("festivalYear").value.trim();
   $("searchFestivalBtn").disabled=true;
   $("selectedFestival").hidden=true;$("festivalSearchControls").hidden=false;
-  $("festivalCandidates").replaceChildren();$("festivalResult").replaceChildren();
+  $("festivalCandidates").replaceChildren();window.festivalCandidatesData=[];$("festivalResult").replaceChildren();
   setStatus("festivalStatus","Indistreet에서 "+year+"년 페스티벌 목록을 불러오는 중…");
   try {
     const data=await api("/festival/indistreet/search",{method:"POST",body:JSON.stringify({festival_name:festivalName,year:Number(year),region:$("festivalRegion").value||null})});
