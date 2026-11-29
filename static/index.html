@@ -232,6 +232,7 @@ function renderSelectedFestivalPreview(data){
   area.append(summary);
   const includedUris=new Set(data.matched_tracks.map(track=>track.uri));
   const reviewSelections=new Map();
+  const reviewKeys=new WeakMap();
   const checkboxes=[];
   let reviewIndex=0;
   const count=document.createElement("p");count.className="status";
@@ -257,6 +258,7 @@ function renderSelectedFestivalPreview(data){
         label.append(checkbox,text);row.append(label);checkboxes.push(checkbox);
       }else if(song.status==="review"){
         const key=reviewIndex++;
+        reviewKeys.set(song,key);
         const row=makeRow("[매칭 확인 필요] "+song.title+" — "+(song.candidate?.name||"후보 없음"));
         const controls=document.createElement("div");controls.className="row wrap";controls.style.marginTop="7px";
         const query=document.createElement("input");query.value=song.title+" "+(song.artist||perf.artist);query.style.flex="1";query.style.minWidth="180px";query.setAttribute("aria-label","Spotify 검색어");
@@ -315,9 +317,7 @@ function renderSelectedFestivalPreview(data){
         if(song.status==="matched"&&includedUris.has(song.uri)){
           track={uri:song.uri,name:song.name,artist_names:song.artist_names,album_image:null,album:""};
         }else if(song.status==="review"){
-          const key=Array.from(data.performances).slice(0,data.performances.indexOf(perf)).reduce((n,p)=>n+(p.songs||[]).filter(s=>s.status==="review").length,0)
-            +perf.songs.slice(0,perf.songs.indexOf(song)).filter(s=>s.status==="review").length;
-          track=reviewSelections.get(key)||null;
+          track=reviewSelections.get(reviewKeys.get(song))||null;
         }
         if(track&&!selected.some(item=>item.uri===track.uri)){selected.push(track);added++;}
       });
