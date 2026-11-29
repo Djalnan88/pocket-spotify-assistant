@@ -186,7 +186,15 @@ function setStatus(id, message, kind="") {
 async function api(path, options={}) {
   const response=await fetch(path,{credentials:"same-origin",...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});
   const data=await response.json().catch(()=>({detail:"서버 응답을 읽을 수 없습니다."}));
-  if(!response.ok) throw new Error(typeof data.detail==="string"?data.detail:JSON.stringify(data.detail||data));
+  if(!response.ok) {
+    const detail=data.detail;
+    const message=typeof detail==="string"?detail:
+      (detail&&typeof detail.message==="string"?detail.message:"");
+    if(response.status===401) throw new Error("Spotify 계정 연결이 필요합니다. 상단의 'Spotify 연결' 버튼을 눌러주세요.");
+    if(response.status===429) throw new Error("요청이 잠시 제한되었습니다. 잠시 후 다시 시도해 주세요.");
+    if(response.status>=500) throw new Error(message||"외부 서비스와 통신하는 중 문제가 발생했습니다. 잠시 후 다시 시도해 주세요.");
+    throw new Error(message||"입력한 정보를 확인한 뒤 다시 시도해 주세요.");
+  }
   return data;
 }
 function playlistPayload() {
