@@ -418,15 +418,23 @@ async def search_festival_setlists_by_timetable(payload: IndistreetFestivalSearc
             continue
 
         # An artist may appear more than once in a festival schedule.
+        # First try setlist.fm's exact-date filter. Some API responses omit
+        # valid results for this filter, so fall back to artist+year search
+        # and apply the exact date constraint locally.
         artist_candidates: dict[str, dict[str, Any]] = {}
         schedule_details = []
+        scheduled_dates: set[str] = set()
+        scheduled_years: set[int] = set()
         for performance in scheduled:
             try:
-                event_date = datetime.strptime(performance["date"], "%Y-%m-%d").strftime("%d-%m-%Y")
-            except (KeyError, ValueError):
+                parsed_date = datetime.strptime(performance["date"], "%Y-%m-%d")
+                event_date = parsed_date.strftime("%d-%m-%Y")
+            except (KeyError, TypeError, ValueError):
                 continue
 
             schedule_details.append(performance)
+            scheduled_dates.add(event_date)
+            scheduled_years.add(parsed_date.year)
             try:
                 response = await setlist_get("/search/setlists", {
                     "artistName": artist,
@@ -434,9 +442,9 @@ async def search_festival_setlists_by_timetable(payload: IndistreetFestivalSearc
                     "p": 1,
                 })
             except HTTPException as exc:
-                if exc.status_code == 404:
-                    continue
-                raise
+                if exc.status_code != 404:
+                    raise
+                response = {}
 
             for item in _as_setlist_list(response.get("setlist")):
                 summary = summarize_setlist(item)
@@ -448,7 +456,25 @@ async def search_festival_setlists_by_timetable(payload: IndistreetFestivalSearc
                 if summary.get("id"):
                     artist_candidates[summary["id"]] = summary
 
-        candidates = list(artist_candidates.values())
+        # Fallback: search by artist and year (a query pattern that has
+        # worked reliably with setlist.fm), then keep only dates in this
+        # artist's actual timetable entries.
+        for year in sorted(scheduled_years):
+            year_candidates = await _search_artist_candidates(artist, year)
+            for summary in year_candidates:
+                if summary.get("event_date") not in scheduled_dates:
+                    continue
+                item_artist = normalize_name(summary.get("artist") or "")
+                if item_artist and item_artist != normalize_name(artist):
+                    continue
+                if summary.get("id"):
+                    artist_candidates[summary["id"]] = summary
+
+        candidates = sorted(
+            artist_candidates.values(),
+            key=lambda item: datetime.strptime(item["event_date"], "%d-%m-%Y")
+            if item.get("event_date") else datetime.min,
+        )
         selected_id = candidates[0]["id"] if len(candidates) == 1 else None
         if selected_id:
             auto_selected[artist] = selected_id
