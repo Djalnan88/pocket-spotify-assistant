@@ -161,7 +161,7 @@ async function loadConcertSetlist(artist,candidate) {
   try {
     const data=await api("/setlists/concert/selected-preview",{method:"POST",body:JSON.stringify({artist,setlist_id:candidate.id})});
     currentFestival={name:artist+" "+(candidate.event_date||"")+" Setlist",year:(candidate.event_date||"").match(/\d{4}/)?.[0]||$("concertYear").value,source_url:candidate.url||"https://www.setlist.fm/",performances:[]};
-    renderFestivalTracks(data);
+    renderFestivalTracks(data,"concertTrackResults");
     setStatus("concertStatus","공연 셋리스트 매칭이 완료됐습니다. 포함할 곡을 확인하세요.","ok");
   } catch(err){setStatus("concertStatus",err.message,"error");}
   finally{$("concertCandidates").querySelectorAll("button").forEach(button=>button.disabled=false);}
@@ -337,7 +337,7 @@ function renderSetlistChoices(result,selectedArtists) {
   };
   area.append(confirm);
 }
-function renderFestivalTracks(data) {
+function renderFestivalTracks(data, targetId="festivalResult") {
   const area=$("festivalResult");area.replaceChildren();
   const matched=data.matched_tracks||[];
   const reviewCount=(data.needs_review||[]).length;
