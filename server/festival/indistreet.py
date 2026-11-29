@@ -25,7 +25,7 @@ def _extract_call_argument(text: str, opening_paren: int) -> str | None:
         if in_string:
             if escaped:
                 escaped = False
-            elif char == "\\\\":
+            elif char == "\\":
                 escaped = True
             elif char == '"':
                 in_string = False
@@ -49,7 +49,7 @@ def parse_indistreet_html(html: str) -> list[dict]:
     chunks: list[str] = []
 
     marker = "self.__next_f.push"
-    for match in re.finditer(re.escape(marker) + r"\\(", html):
+    for match in re.finditer(re.escape(marker) + r"\(", html):
         payload = _extract_call_argument(html, match.start() + len(marker))
         if not payload:
             continue
