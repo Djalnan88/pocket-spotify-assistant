@@ -459,16 +459,17 @@ async def search_festival_setlists_by_timetable(payload: IndistreetFestivalSearc
         # Fallback: search by artist and year (a query pattern that has
         # worked reliably with setlist.fm), then keep only dates in this
         # artist's actual timetable entries.
-        for year in sorted(scheduled_years):
-            year_candidates = await _search_artist_candidates(artist, year)
-            for summary in year_candidates:
-                if summary.get("event_date") not in scheduled_dates:
-                    continue
-                item_artist = normalize_name(summary.get("artist") or "")
-                if item_artist and item_artist != normalize_name(artist):
-                    continue
-                if summary.get("id"):
-                    artist_candidates[summary["id"]] = summary
+        if not artist_candidates:
+            for year in sorted(scheduled_years):
+                year_candidates = await _search_artist_candidates(artist, year)
+                for summary in year_candidates:
+                    if summary.get("event_date") not in scheduled_dates:
+                        continue
+                    item_artist = normalize_name(summary.get("artist") or "")
+                    if item_artist and item_artist != normalize_name(artist):
+                        continue
+                    if summary.get("id"):
+                        artist_candidates[summary["id"]] = summary
 
         candidates = sorted(
             artist_candidates.values(),
