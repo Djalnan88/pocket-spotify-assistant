@@ -35,16 +35,32 @@
   <p id="accountStatus" class="status">Spotify 연결 상태 확인 중…</p>
 
   <section class="panel">
-    <h2>페스티벌 검색</h2>
-    <div class="field">
-      <label for="festivalName">페스티벌 이름</label>
-      <input id="festivalName" placeholder="예: Incheon Pentaport Rock Festival" maxlength="120">
-    </div>
+    <h2>페스티벌 선택</h2>
+    <p class="status">연도를 먼저 선택하면 해당 연도에 등록된 페스티벌을 불러옵니다. 지역과 이름으로 목록을 좁힐 수 있습니다.</p>
     <div class="field">
       <label for="festivalYear">개최 연도</label>
-      <input id="festivalYear" type="number" min="1950" max="2100" placeholder="예: 2026">
+      <select id="festivalYear"></select>
     </div>
-    <button id="searchFestivalBtn">페스티벌 찾기</button>
+    <div class="field">
+      <label for="festivalRegion">개최 국가 / 지역</label>
+      <select id="festivalRegion">
+        <option value="">전체 지역</option>
+        <option value="대한민국">대한민국 전체</option>
+        <option value="대한민국 · 서울">대한민국 · 서울</option>
+        <option value="대한민국 · 인천">대한민국 · 인천</option>
+        <option value="대한민국 · 부산">대한민국 · 부산</option>
+        <option value="대한민국 · 대구">대한민국 · 대구</option>
+        <option value="대한민국 · 경기">대한민국 · 경기</option>
+        <option value="대한민국 · 강원">대한민국 · 강원</option>
+        <option value="대한민국 · 제주">대한민국 · 제주</option>
+        <option value="일본">일본</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="festivalName">페스티벌 이름 (선택)</label>
+      <input id="festivalName" placeholder="이름으로 목록 필터링" maxlength="120">
+    </div>
+    <button id="searchFestivalBtn">페스티벌 목록 불러오기</button>
     <p id="festivalStatus" class="status" aria-live="polite"></p>
     <div id="festivalCandidates"></div>
     <div id="festivalResult"></div>
@@ -64,6 +80,8 @@
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
+const yearSelect=$("festivalYear");
+for(let year=new Date().getFullYear()+1;year>=2000;year--){const option=document.createElement("option");option.value=year;option.textContent=year+"년";if(year===new Date().getFullYear())option.selected=true;yearSelect.append(option);}
 let selectedTracks = [];
 let currentFestival = null;
 let previewReady = false;
@@ -102,8 +120,9 @@ function setFestivalCandidate(candidate) {
   const button=document.createElement("button");button.textContent="이 페스티벌의 셋리스트 수집";
   button.onclick=()=>loadFestivalPlaylist(candidate);
   const title=document.createElement("h3");title.textContent=candidate.festival_name;
+  const region=document.createElement("p");region.className="status";region.textContent=(candidate.region||"지역 정보 없음")+" · "+(candidate.year||"");
   const link=document.createElement("a");link.href=candidate.program_url;link.target="_blank";link.rel="noopener";link.textContent="Indistreet에서 일정 보기";
-  const wrap=document.createElement("div");wrap.className="preview";wrap.append(title,link,document.createElement("br"),button);
+  const wrap=document.createElement("div");wrap.className="preview";wrap.append(title,region,link,document.createElement("br"),button);
   $("festivalCandidates").append(wrap);
 }
 async function loadFestivalPlaylist(candidate) {
@@ -239,21 +258,14 @@ $("loginBtn").onclick=()=>{location.href="/auth/login";};
 $("searchFestivalBtn").onclick=async()=>{
   const festivalName=$("festivalName").value.trim();
   const year=$("festivalYear").value.trim();
-  if(!festivalName){setStatus("festivalStatus","페스티벌 이름을 입력해 주세요.","error");return;}
   $("searchFestivalBtn").disabled=true;
   $("festivalCandidates").replaceChildren();$("festivalResult").replaceChildren();
-  setStatus("festivalStatus","Indistreet에서 페스티벌을 검색하는 중…");
+  setStatus("festivalStatus","Indistreet에서 "+year+"년 페스티벌 목록을 불러오는 중…");
   try {
-    const data=await api("/festival/indistreet/search",{method:"POST",body:JSON.stringify({festival_name:festivalName,year:year?Number(year):null})});
-    if(data.auto_selected){
-      setFestivalCandidate(data.auto_selected);
-      setStatus("festivalStatus","페스티벌을 찾았습니다. 타임테이블을 확인하고 셋리스트 수집을 시작하세요.","ok");
-    } else {
-      const intro=document.createElement("p");intro.className="status";intro.textContent="비슷한 이름의 페스티벌이 여러 개 있습니다. 정확한 개최 회차를 선택해 주세요.";
-      $("festivalCandidates").append(intro);
-      data.candidates.forEach(candidate=>setFestivalCandidate(candidate));
-      setStatus("festivalStatus",data.candidates.length+"개 후보를 찾았습니다.","ok");
-    }
+    const data=await api("/festival/indistreet/search",{method:"POST",body:JSON.stringify({festival_name:festivalName,year:Number(year),region:$("festivalRegion").value||null})});
+    if(!data.candidates.length)throw new Error("선택한 연도와 지역에서 페스티벌을 찾지 못했습니다.");
+    data.candidates.forEach(candidate=>setFestivalCandidate(candidate));
+    setStatus("festivalStatus",year+"년 페스티벌 "+data.candidates.length+"개를 불러왔습니다. 지역·이름을 확인하고 선택하세요.","ok");
   } catch(err){setStatus("festivalStatus",err.message,"error");}
   finally{$("searchFestivalBtn").disabled=false;}
 };
