@@ -1,1 +1,1 @@
-"""Concert and festival setlist integrations."""
+"""Concert setlist integration."""
