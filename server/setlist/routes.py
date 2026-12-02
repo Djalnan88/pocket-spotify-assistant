@@ -101,7 +101,7 @@ async def _search_artist_candidates(artist: str, year: int | None):
             return datetime.min
 
     ranked = sorted(candidates.values(), key=date_key, reverse=True)
-    return [summarize_setlist(item) for item in ranked[:30]]
+    return [summarize_setlist(item) for item in ranked]
 
 
 
