@@ -9,7 +9,6 @@ from server.config import get_settings
 from server.spotify.auth import router as auth_router
 from server.spotify.routes import router as spotify_router
 from server.setlist.routes import router as setlist_router
-from server.festival.indistreet import router as festival_router
 
 settings = get_settings()
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
@@ -23,7 +22,6 @@ app = FastAPI(
 app.include_router(auth_router)
 app.include_router(spotify_router)
 app.include_router(setlist_router)
-app.include_router(festival_router)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
