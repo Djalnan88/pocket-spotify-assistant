@@ -1,32 +1,24 @@
 # Pocket Spotify Assistant
 
-페스티벌이나 단독 공연의 셋리스트를 Spotify 곡과 매칭해 플레이리스트를 만드는 개인용 웹 앱입니다.
+아티스트의 단독 공연 셋리스트를 Spotify 곡과 매칭해 플레이리스트를 만드는 개인용 웹 앱입니다.
 
 ## 현재 기능
 
-### 페스티벌
-1. 연도와 지역을 선택해 Indistreet 페스티벌 목록을 검색합니다. 이름으로 추가 필터링할 수 있습니다.
-2. 페스티벌을 선택하면 타임테이블을 불러와 아티스트 목록을 표시합니다.
-3. 플레이리스트에 넣을 아티스트를 직접 선택합니다.
-4. 각 아티스트의 setlist.fm 공연 후보를 확인하고 사용할 공연을 선택합니다.
-5. 선택한 셋리스트의 곡을 Spotify와 매칭합니다.
-
-### 단독 공연
-1. 아티스트 이름과 선택적으로 연도를 입력해 setlist.fm 공연 기록을 검색합니다.
-2. 공연 후보 중 원하는 공연을 선택합니다.
-3. 해당 공연의 곡을 Spotify와 매칭합니다.
+### 공연 검색 및 선택
+1. 아티스트 이름과 선택적으로 연도를 입력해 setlist.fm 공연 기록을 직접 검색합니다.
+2. 공연 후보 중 원하는 공연을 드롭다운에서 선택합니다.
+3. 선택한 셋리스트의 곡을 Spotify와 매칭합니다.
 
 ### 플레이리스트
-- Spotify에서 자동 매칭된 곡, 추가 확인이 필요한 곡, 찾지 못한 곡을 구분해 표시합니다.
+- 자동 매칭된 곡, 추가 확인이 필요한 곡, 찾지 못한 곡을 구분해 표시합니다.
 - 사용자가 플레이리스트에 포함할 곡을 선택할 수 있습니다.
-- 셋리스트의 곡 순서를 유지해 비공개 Spotify 플레이리스트를 생성합니다.
-- 최종 생성 전 미리보기와 확인 단계를 거칩니다.
+- 선택한 셋리스트의 원래 곡 순서를 유지합니다.
+- 최종 생성 전 미리보기와 확인 단계를 거쳐 비공개 Spotify 플레이리스트를 생성합니다.
 
 ## 필요한 계정 및 API 키
 
 - Spotify 계정 및 [Spotify Developer Dashboard](https://developer.spotify.com/dashboard)에서 만든 앱
 - [setlist.fm API key](https://api.setlist.fm/docs/1.0/ui/index.html)
-- 페스티벌 목록과 타임테이블 조회에는 Indistreet 공개 페이지를 사용합니다.
 
 ## 로컬 실행
 
@@ -75,10 +67,8 @@ Codespaces 등 HTTPS 프록시 환경에서는 `SPOTIFY_REDIRECT_URI`를 해당 
 | GET | `/auth/callback` | Spotify 인증 콜백 |
 | GET | `/auth/status` | Spotify 연결 상태 |
 | POST | `/auth/logout` | Spotify 연결 해제 |
-| POST | `/festival/indistreet/search` | Indistreet 페스티벌 검색 |
-| POST | `/festival/indistreet/timetable` | 페스티벌 타임테이블 조회 |
-| POST | `/setlists/festival/by-timetable/search` | 타임테이블 아티스트의 셋리스트 후보 검색 |
-| POST | `/setlists/festival/by-artists/selected-preview` | 선택한 페스티벌 셋리스트의 곡 매칭 |
+| GET | `/setlists/search` | 일반 셋리스트 검색 |
+| GET | `/setlists/{setlist_id}` | 셋리스트 상세 조회 |
 | POST | `/setlists/concert/by-artist/search` | 아티스트 공연 후보 검색 |
 | POST | `/setlists/concert/selected-preview` | 선택한 공연의 곡 매칭 |
 | POST | `/spotify/playlists/preview` | 플레이리스트 미리보기 |
@@ -88,7 +78,6 @@ API 상세 문서는 서버 실행 후 `/docs`에서 확인할 수 있습니다.
 
 ## 데이터 출처 및 주의사항
 
-- 페스티벌 목록과 타임테이블: [Indistreet](https://indistreet.com/)
 - 공연 셋리스트: [setlist.fm](https://www.setlist.fm/)
 - 곡 검색 및 플레이리스트 생성: [Spotify Web API](https://developer.spotify.com/documentation/web-api)
 
