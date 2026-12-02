@@ -37,83 +37,14 @@
 <body>
 <main>
   <header>
-    <div><h1>Pocket Spotify Assistant</h1><p class="sub">페스티벌 또는 아티스트 공연의 셋리스트를 찾아 Spotify 플레이리스트를 만듭니다.</p></div>
+    <div><h1>Pocket Spotify Assistant</h1><p class="sub">아티스트의 공연 셋리스트를 찾아 Spotify 플레이리스트를 만듭니다.</p></div>
     <button id="loginBtn">Spotify 연결</button>
   </header>
   <p id="accountStatus" class="status">Spotify 연결 상태 확인 중…</p>
 
   <section class="panel">
     <h2>공연 선택</h2>
-    <details class="event-accordion" id="festivalAccordion">
-      <summary>페스티벌</summary>
-      <div id="festivalMode">
-    <h3>페스티벌 선택</h3>
-    <div id="festivalSearchControls">
-      <p class="status">연도를 먼저 선택하면 해당 연도에 등록된 페스티벌을 불러옵니다. 지역과 이름으로 목록을 좁힐 수 있습니다.</p>
-      <div class="field">
-        <label for="festivalYear">개최 연도</label>
-        <select id="festivalYear"></select>
-      </div>
-      <div class="field">
-        <label for="festivalRegion">개최 국가 / 지역</label>
-        <select id="festivalRegion">
-          <option value="">전체 지역</option>
-          <option value="대한민국">대한민국 전체</option>
-          <optgroup label="아시아">
-            <option value="일본">일본</option>
-            <option value="대만">대만</option>
-            <option value="태국">태국</option>
-            <option value="싱가포르">싱가포르</option>
-            <option value="인도네시아">인도네시아</option>
-            <option value="중국">중국</option>
-            <option value="홍콩">홍콩</option>
-          </optgroup>
-          <optgroup label="오세아니아">
-            <option value="호주">호주</option>
-            <option value="뉴질랜드">뉴질랜드</option>
-          </optgroup>
-          <optgroup label="유럽">
-            <option value="영국">영국</option>
-            <option value="독일">독일</option>
-            <option value="프랑스">프랑스</option>
-            <option value="스페인">스페인</option>
-            <option value="네덜란드">네덜란드</option>
-            <option value="벨기에">벨기에</option>
-            <option value="덴마크">덴마크</option>
-            <option value="스웨덴">스웨덴</option>
-            <option value="핀란드">핀란드</option>
-            <option value="노르웨이">노르웨이</option>
-            <option value="스위스">스위스</option>
-            <option value="이탈리아">이탈리아</option>
-            <option value="포르투갈">포르투갈</option>
-            <option value="체코">체코</option>
-            <option value="폴란드">폴란드</option>
-            <option value="크로아티아">크로아티아</option>
-            <option value="세르비아">세르비아</option>
-            <option value="헝가리">헝가리</option>
-            <option value="오스트리아">오스트리아</option>
-            <option value="아일랜드">아일랜드</option>
-          </optgroup>
-          <optgroup label="북미">
-            <option value="미국">미국</option>
-            <option value="캐나다">캐나다</option>
-          </optgroup>        </select>
-      </div>
-      <div class="field">
-        <label for="festivalName">페스티벌 이름 (선택)</label>
-        <input id="festivalName" placeholder="이름으로 목록 필터링" maxlength="120">
-      </div>
-      <button id="searchFestivalBtn">페스티벌 목록 불러오기</button>
-      <div id="festivalCandidates"></div>
-    </div>
-    <p id="festivalStatus" class="status" aria-live="assertive"></p>
-    <div id="selectedFestival" class="preview" hidden></div>
-    <div id="festivalResult"></div>
-      </div>
-    </details>
-    <details class="event-accordion" id="concertAccordion">
-      <summary>아티스트 공연</summary>
-      <div id="concertMode">
+    <div id="concertMode">
       <p class="status">아티스트와 연도를 입력하면 setlist.fm에서 해당 아티스트의 공연을 직접 검색합니다.</p>
       <div class="field">
         <label for="concertArtist">아티스트 이름</label>
@@ -127,40 +58,32 @@
       <div id="concertStatus" class="status" aria-live="assertive"></div>
       <div id="concertCandidates"></div>
       <div id="concertTrackResults"></div>
-      </div>
-    </details>
+    </div>
   </section>
 
   <section class="panel">
     <h2>플레이리스트 구성</h2>
-    <p id="playlistSummary" class="status">공연을 선택하고 셋리스트를 불러오면 자동으로 구성한 곡 목록이 여기에 표시됩니다.</p>
-    <div class="field"><label for="playlistName">플레이리스트 이름</label><input id="playlistName" maxlength="100" placeholder="페스티벌 검색 후 자동 입력"></div>
+    <p id="playlistSummary" class="status">공연을 선택하고 셋리스트를 불러오면 곡 목록이 여기에 표시됩니다.</p>
+    <div class="field"><label for="playlistName">플레이리스트 이름</label><input id="playlistName" maxlength="100" placeholder="공연 선택 후 자동 입력"></div>
     <div class="field"><label for="playlistDescription">설명</label><input id="playlistDescription" maxlength="300" placeholder="페스티벌 검색 후 자동 입력"></div>
     <div id="selectedTracks"><div class="empty">아직 구성된 곡이 없습니다.</div></div>
     <p id="draftStatus" class="status" aria-live="polite"></p>
     <div id="previewArea"></div>
   </section>
 
-  <p class="status">비공개 플레이리스트로 생성됩니다. 페스티벌은 타임테이블의 공연 순서, 아티스트 공연은 선택한 셋리스트의 곡 순서를 따릅니다. Spotify에서 확인되지 않은 곡은 자동으로 제외됩니다.</p>
+  <p class="status">비공개 플레이리스트로 생성됩니다. 선택한 공연의 셋리스트 곡 순서를 따릅니다. Spotify에서 확인되지 않은 곡은 자동으로 제외됩니다.</p>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
-const yearSelect=$("festivalYear");
-for(let year=new Date().getFullYear()+1;year>=2000;year--){const option=document.createElement("option");option.value=year;option.textContent=year+"년";if(year===new Date().getFullYear())option.selected=true;yearSelect.append(option);const concertOption=document.createElement("option");concertOption.value=year;concertOption.textContent=year+"년";if(year===new Date().getFullYear())concertOption.selected=true;$("concertYear").append(concertOption);}
+const concertYearSelect=$("concertYear");
+for(let year=new Date().getFullYear()+1;year>=2000;year--){
+  const option=document.createElement("option");option.value=year;option.textContent=year+"년";
+  if(year===new Date().getFullYear())option.selected=true;
+  concertYearSelect.append(option);
+}
 let selectedTracks = [];
-let currentFestival = null;
+let currentConcert = null;
 let previewReady = false;
-
-
-// Keep the event chooser compact: opening one accordion closes the other.
-["festivalAccordion","concertAccordion"].forEach(id=>{
-  const accordion=$(id);
-  accordion.addEventListener("toggle",()=>{
-    if(!accordion.open)return;
-    const other=$(id==="festivalAccordion"?"concertAccordion":"festivalAccordion");
-    other.open=false;
-  });
-});
 
 function renderConcertCandidates(data) {
   const root=$("concertCandidates");root.replaceChildren();
@@ -190,8 +113,8 @@ async function loadConcertSetlist(artist,candidate) {
   setStatus("concertStatus","선택한 공연의 곡을 Spotify와 매칭하는 중…");
   try {
     const data=await api("/setlists/concert/selected-preview",{method:"POST",body:JSON.stringify({artist,setlist_id:candidate.id})});
-    currentFestival={name:artist+" "+(candidate.event_date||"")+" Setlist",year:(candidate.event_date||"").match(/\d{4}/)?.[0]||$("concertYear").value,source_url:candidate.url||"https://www.setlist.fm/",performances:[]};
-    renderFestivalTracks(data,"concertTrackResults");
+    currentConcert={artist,event_date:candidate.event_date||"",source_url:candidate.url||"https://www.setlist.fm/"};
+    renderConcertTracks(data);
     setStatus("concertStatus","공연 셋리스트 매칭이 완료됐습니다. 포함할 곡을 확인하세요.","ok");
   } catch(err){setStatus("concertStatus",err.message,"error");}
   finally{$("concertCandidates").querySelectorAll("button").forEach(button=>button.disabled=false);}
@@ -248,135 +171,8 @@ function renderTracks() {
   });
   $("playlistSummary").textContent=selectedTracks.length+"곡을 공연 순서대로 구성했습니다.";
 }
-function setFestivalCandidate(candidate) {
-  const root=$("festivalCandidates");
-  const intro=root.querySelector(".festival-candidate-intro");
-  if(!intro){
-    const note=document.createElement("p");note.className="status festival-candidate-intro";
-    note.textContent="검색된 페스티벌을 드롭다운에서 선택하세요.";root.append(note);
-    const field=document.createElement("div");field.className="field";
-    const label=document.createElement("label");label.textContent="페스티벌 목록";
-    const select=document.createElement("select");select.id="festivalCandidateSelect";
-    const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent="페스티벌을 선택하세요";select.append(placeholder);
-    const choose=document.createElement("button");choose.type="button";choose.textContent="선택한 페스티벌 불러오기";choose.disabled=true;choose.style.marginTop="10px";
-    select.onchange=()=>{choose.disabled=!select.value;};
-    choose.onclick=()=>{const selected=(window.festivalCandidatesData||[]).find(item=>item.program_url===select.value);if(selected)loadFestivalPlaylist(selected);};
-    field.append(label,select,choose);root.append(field);
-  }
-  const select=$("festivalCandidateSelect");
-  const option=document.createElement("option");option.value=candidate.program_url;option.textContent=(candidate.festival_name||"이름 미상")+" · "+(candidate.region||"지역 정보 없음")+" · "+(candidate.year||"");select.append(option);
-  window.festivalCandidatesData=window.festivalCandidatesData||[];window.festivalCandidatesData.push(candidate);
-}
-function showSelectedFestival(candidate) {
-  $("festivalSearchControls").hidden=true;
-  const selected=$("selectedFestival");selected.hidden=false;selected.replaceChildren();
-  const title=document.createElement("strong");title.textContent=candidate.festival_name||"선택한 페스티벌";
-  const meta=document.createElement("p");meta.className="status";meta.textContent=(candidate.region||"지역 정보 없음")+" · "+(candidate.year||"");
-  const change=document.createElement("button");change.type="button";change.className="secondary";change.textContent="다른 페스티벌 선택";
-  change.onclick=()=>{
-    $("festivalSearchControls").hidden=false;selected.hidden=true;
-    $("festivalResult").replaceChildren();setStatus("festivalStatus","다른 페스티벌을 선택할 수 있습니다.");
-  };
-  selected.append(title,meta,change);
-}
-async function loadFestivalPlaylist(candidate) {
-  showSelectedFestival(candidate);
-  $("festivalCandidates").querySelectorAll("button").forEach(button=>button.disabled=true);
-  setStatus("festivalStatus","타임테이블을 읽고 아티스트 목록을 만드는 중…");
-  try {
-    const timetable=await api("/festival/indistreet/timetable",{method:"POST",body:JSON.stringify({url:candidate.timetable_url})});
-    const artistOrder=[];
-    const seen=new Set();
-    timetable.performances.forEach(perf=>(perf.artists||[]).forEach(name=>{
-      const key=name.trim().toLocaleLowerCase();
-      if(key&&!seen.has(key)){seen.add(key);artistOrder.push(name.trim());}
-    }));
-    if(!artistOrder.length)throw new Error("타임테이블에서 아티스트를 찾지 못했습니다.");
-    currentFestival={name:candidate.festival_name||timetable.festival_name,source_url:timetable.source_url,timetable_url:candidate.timetable_url,performances:timetable.performances};
-    renderArtistSelection(artistOrder);
-    setStatus("festivalStatus","타임테이블에서 "+artistOrder.length+"팀을 찾았습니다. 플레이리스트에 포함할 아티스트를 선택하세요.","ok");
-  } catch(err){setStatus("festivalStatus",err.message,"error");}
-  finally{$("festivalCandidates").querySelectorAll("button").forEach(button=>button.disabled=false);}
-}
-function renderArtistSelection(artists) {
-  const area=$("festivalResult");area.replaceChildren();
-  const heading=document.createElement("h3");heading.textContent="아티스트 선택";area.append(heading);
-  const note=document.createElement("p");note.className="status";note.textContent="기본값은 전체 선택입니다. 원하는 팀만 남기거나 전체 공연을 한 번에 선택할 수 있어요.";area.append(note);
-  const controls=document.createElement("div");controls.className="row";
-  const all=document.createElement("button");all.type="button";all.className="secondary";all.textContent="전체 선택";
-  const none=document.createElement("button");none.type="button";none.className="secondary";none.textContent="전체 해제";
-  controls.append(all,none);area.append(controls);
-  const list=document.createElement("div");list.style.marginTop="10px";area.append(list);
-  const checks=[];
-  artists.forEach(name=>{
-    const label=document.createElement("label");label.style.cssText="display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)";
-    const box=document.createElement("input");box.type="checkbox";box.checked=true;box.style.width="auto";box.dataset.artist=name;
-    const text=document.createElement("span");text.textContent=name;label.append(box,text);list.append(label);checks.push(box);
-  });
-  all.onclick=()=>checks.forEach(box=>box.checked=true);
-  none.onclick=()=>checks.forEach(box=>box.checked=false);
-  const search=document.createElement("button");search.textContent="선택한 아티스트의 셋리스트 찾기";search.style.marginTop="14px";
-  search.onclick=async()=>{
-    const selected=checks.filter(box=>box.checked).map(box=>box.dataset.artist);
-    if(!selected.length){setStatus("festivalStatus","최소 한 팀을 선택해 주세요.","error");return;}
-    search.disabled=true;setStatus("festivalStatus","선택한 아티스트의 공연 후보를 검색하는 중…");
-    try {
-      const result=await api("/setlists/festival/by-timetable/search",{method:"POST",body:JSON.stringify({timetable_url:currentFestival.timetable_url,artists:selected})});
-      renderSetlistChoices(result,selected);
-      const count=result.artists.reduce((n,item)=>n+item.candidates.length,0);
-      setStatus("festivalStatus",selected.length+"팀 선택 · "+count+"개 공연 후보. 각 팀의 공연을 확인해 주세요.","ok");
-    } catch(err){setStatus("festivalStatus",err.message,"error");}
-    finally{search.disabled=false;}
-  };
-  area.append(search);
-}
-function renderSetlistChoices(result,selectedArtists) {
-  const area=$("festivalResult");area.replaceChildren();
-  const intro=document.createElement("p");intro.className="status";intro.textContent="각 아티스트의 공연 목록에서 원하는 공연을 드롭다운으로 선택하세요.";area.append(intro);
-  const selectors={};
-  result.artists.forEach(item=>{
-    const group=document.createElement("div");group.className="field";
-    const label=document.createElement("label");label.textContent=item.artist+" 공연 목록";
-    const select=document.createElement("select");select.style.marginTop="6px";
-    if(!item.candidates.length){
-      const option=document.createElement("option");option.value="";option.textContent="일치하는 공연을 찾지 못했습니다.";select.append(option);select.disabled=true;
-    } else {
-      const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent="공연을 선택하세요";select.append(placeholder);
-      item.candidates.forEach(candidate=>{
-        const option=document.createElement("option");option.value=candidate.id;
-        option.textContent=(candidate.event_date||"날짜 미상")+" · "+(candidate.venue||"공연장 미상")+" · "+(candidate.city||"도시 미상")+" · "+(candidate.song_count??0)+"곡";
-        if(candidate.id===item.auto_selected_id)option.selected=true;
-        select.append(option);
-      });
-    }
-    const source=document.createElement("a");source.target="_blank";source.rel="noopener";source.textContent="선택한 셋리스트 원본 보기";source.style.display="inline-block";source.style.marginTop="6px";
-    const update=()=>{const candidate=item.candidates.find(c=>c.id===select.value);source.href=candidate?.url||"#";source.style.visibility=candidate?"visible":"hidden";};
-    select.onchange=update;update();
-    group.append(label,select,source);area.append(group);
-    selectors[item.artist]=select;
-  });
-  const confirm=document.createElement("button");confirm.textContent="선택한 공연의 곡 매칭하기";confirm.style.marginTop="14px";
-  confirm.onclick=async()=>{
-    const selectedSetlists={};Object.entries(selectors).forEach(([artist,select])=>{if(select.value)selectedSetlists[artist]=select.value;});
-    if(!Object.keys(selectedSetlists).length){setStatus("festivalStatus","최소 한 팀의 공연 후보를 선택해 주세요.","error");return;}
-    confirm.disabled=true;setStatus("festivalStatus","셋리스트를 읽고 Spotify 곡을 매칭하는 중…");
-    try{
-      const orderedArtists=[];
-      currentFestival.performances.forEach(perf=>(perf.artists||[]).forEach(name=>{
-        if(selectedSetlists[name]&&!orderedArtists.includes(name))orderedArtists.push(name);
-      }));
-      const preview=await api("/setlists/festival/by-artists/selected-preview",{method:"POST",body:JSON.stringify({
-        festival_name:currentFestival.name,artists:orderedArtists,year:null,selected_setlists:selectedSetlists
-      })});
-      renderFestivalTracks(preview);
-      setStatus("festivalStatus","선택한 아티스트의 셋리스트 매칭이 완료됐습니다. 곡을 확인하세요.","ok");
-    }catch(err){setStatus("festivalStatus",err.message,"error");}
-    finally{confirm.disabled=false;}
-  };
-  area.append(confirm);
-}
-function renderFestivalTracks(data, targetId="festivalResult") {
-  const area=$(targetId);area.replaceChildren();
+function renderConcertTracks(data) {
+  const area=$("concertTrackResults");area.replaceChildren();
   const matched=data.matched_tracks||[];
   const reviewCount=(data.needs_review||[]).length;
   const missingCount=(data.missing_tracks||[]).length;
@@ -404,32 +200,17 @@ function renderFestivalTracks(data, targetId="festivalResult") {
   add.onclick=()=>{
     const chosen=new Set(checks.filter(box=>box.checked).map(box=>box.dataset.uri));
     selectedTracks=matched.filter(track=>chosen.has(track.uri)).map(track=>({uri:track.uri,name:track.name,artist_names:track.artist_names,album_image:track.album_image||null,album:track.album||""}));
-    const year=(currentFestival.name||"").match(/20\d{2}/)?.[0]||currentFestival.year||$("festivalYear").value.trim();
-    $("playlistName").value=(currentFestival.name||"Festival")+(year?" "+year:"")+" Setlist";
-    $("playlistDescription").value=(currentFestival.name||"공연")+"의 setlist.fm 셋리스트와 Spotify 매칭 결과로 구성한 플레이리스트. Source: "+(currentFestival.source_url||"https://www.setlist.fm/")+" | Setlists: https://www.setlist.fm/";
+    const year=(currentConcert.event_date||"").match(/\d{4}/)?.[0]||"";
+    $("playlistName").value=currentConcert.artist+(year?" "+year:"")+" Setlist";
+    $("playlistDescription").value=currentConcert.artist+"의 "+(currentConcert.event_date||"공연")+" setlist.fm 셋리스트와 Spotify 매칭 결과로 구성한 플레이리스트. Source: "+(currentConcert.source_url||"https://www.setlist.fm/")+" | Setlists: https://www.setlist.fm/";
     renderTracks();previewReady=false;$("previewArea").replaceChildren();
-    setStatus("draftStatus",selectedTracks.length+"곡을 공연 시간과 셋리스트 순서대로 추가했습니다.","ok");
+    setStatus("draftStatus",selectedTracks.length+"곡을 셋리스트 순서대로 추가했습니다.","ok");
     $("playlistSummary").scrollIntoView({behavior:"smooth",block:"start"});
   };
   add.disabled=!matched.length;area.append(add);
 }
 
 $("loginBtn").onclick=()=>{location.href="/auth/login";};
-$("searchFestivalBtn").onclick=async()=>{
-  const festivalName=$("festivalName").value.trim();
-  const year=$("festivalYear").value.trim();
-  $("searchFestivalBtn").disabled=true;
-  $("selectedFestival").hidden=true;$("festivalSearchControls").hidden=false;
-  $("festivalCandidates").replaceChildren();window.festivalCandidatesData=[];$("festivalResult").replaceChildren();
-  setStatus("festivalStatus","Indistreet에서 "+year+"년 페스티벌 목록을 불러오는 중…");
-  try {
-    const data=await api("/festival/indistreet/search",{method:"POST",body:JSON.stringify({festival_name:festivalName,year:Number(year),region:$("festivalRegion").value||null})});
-    if(!data.candidates.length)throw new Error("선택한 연도와 지역에서 페스티벌을 찾지 못했습니다.");
-    data.candidates.forEach(candidate=>setFestivalCandidate(candidate));
-    setStatus("festivalStatus",year+"년 페스티벌 "+data.candidates.length+"개를 불러왔습니다. 지역·이름을 확인하고 선택하세요.","ok");
-  } catch(err){setStatus("festivalStatus",err.message,"error");}
-  finally{$("searchFestivalBtn").disabled=false;}
-};
 $("playlistName").addEventListener("input",()=>{previewReady=false;$("previewArea").replaceChildren();});
 $("playlistDescription").addEventListener("input",()=>{previewReady=false;$("previewArea").replaceChildren();});
 async function confirmPlaylist() {
