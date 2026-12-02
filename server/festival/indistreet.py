@@ -217,29 +217,58 @@ class _PageTextParser(HTMLParser):
 
 
 def _extract_program_location(html: str) -> str:
-    """Extract the actual venue/address from the detail page's location section."""
+    """Extract the venue/address, preferring the actual detail section over nav labels."""
     parser = _PageTextParser()
     parser.feed(html)
-    text = " ".join(" ".join(parser.text_parts).split())
+    parts = [part.strip() for part in parser.text_parts if part.strip()]
+    text = " ".join(" ".join(parts).split())
 
-    # The detail page has a dedicated 장소 / Location / Venue section.
-    patterns = (
-        r"(?:장소|Location|Venue)\s*[:：]?\s*(.{3,240}?)(?=\s*(?:소개|About|라인업|Lineup|타임테이블|Timetable|스테이지|Stages)\b|$)",
-        r"(?:장소|Location|Venue)\s*[:：]?\s*(.{3,160})",
-    )
-    for pattern in patterns:
-        match = re.search(pattern, text, re.IGNORECASE)
-        if match:
-            location = match.group(1).strip(" ·|,")
-            if location:
+    section_labels = {"장소", "location", "venue"}
+    section_stops = {"소개", "about", "라인업", "lineup", "타임테이블", "timetable", "스테이지", "stages"}
+
+    # HTMLParser preserves individual text nodes. The last standalone location
+    # label is normally the actual section heading; the earlier one is the nav tab.
+    for index in range(len(parts) - 1, -1, -1):
+        if parts[index].casefold().strip(" #·:：") not in section_labels:
+            continue
+        following = []
+        for part in parts[index + 1:]:
+            normalized = part.casefold().strip(" #·:：")
+            if normalized in section_stops:
+                break
+            following.append(part)
+            if sum(len(value) for value in following) >= 240:
+                break
+        location = " ".join(following).strip(" ·|,")
+        if location and _guess_region(location) != "지역 정보 없음":
+            return location
+
+    # Some Next.js responses flatten several labels into one text node.
+    # Search from the end so the navigation tab cannot mask the real section.
+    for label in ("장소", "Location", "Venue"):
+        matches = list(re.finditer(re.escape(label), text, re.IGNORECASE))
+        for match in reversed(matches):
+            tail = text[match.end():].lstrip(" :：#·|-")
+            tail = re.split(
+                r"(?:소개|About|라인업|Lineup|타임테이블|Timetable|스테이지|Stages)",
+                tail, maxsplit=1, flags=re.IGNORECASE,
+            )[0]
+            location = tail[:240].strip(" ·|,")
+            if location and _guess_region(location) != "지역 정보 없음":
                 return location
 
+    # The English description often includes a reliable "Venue: ..., City" field.
     for key in ("og:description", "description"):
         value = parser.meta.get(key, "")
         if value:
-            match = re.search(r"(?:Venue|Location|장소)\s*[:：]?\s*([^|·]+)", value, re.IGNORECASE)
+            match = re.search(
+                r"(?:Venue|Location|장소)\s*[:：]?\s*(.{3,180}?)(?=\s*(?:[|·]|Period\s*:|Date\s*:|$))",
+                value, re.IGNORECASE,
+            )
             if match:
-                return match.group(1).strip()
+                location = match.group(1).strip()
+                if _guess_region(location) != "지역 정보 없음":
+                    return location
     return ""
 
 
@@ -248,16 +277,16 @@ def _guess_region(text: str) -> str:
     value = text.casefold()
     groups = [
         ("대한민국", ("대한민국", "south korea", "republic of korea", "korea", "서울", "인천", "부산", "대구", "대전", "광주", "울산", "세종", "제주", "수원", "송도", "고양", "춘천", "전주", "포항")),
-        ("일본", ("japan", "일본", "tokyo", "osaka", "sapporo", "chiba", "ibaraki", "nagoya", "fuji")),
-        ("대만", ("taiwan", "대만", "taipei", "kaohsiung", "taichung")),
-        ("태국", ("thailand", "태국", "bangkok")),
+        ("일본", ("japan", "일본", "tokyo", "osaka", "sapporo", "chiba", "ibaraki", "nagoya", "fuji", "kyoto", "fukuoka", "yokohama")),
+        ("대만", ("taiwan", "대만", "taipei", "kaohsiung", "taichung", "tainan")),
+        ("태국", ("thailand", "태국", "bangkok", "pattaya")),
         ("싱가포르", ("singapore", "싱가포르")),
         ("인도네시아", ("indonesia", "인도네시아", "jakarta", "bali")),
         ("중국", ("china", "중국", "beijing", "shanghai")),
         ("홍콩", ("hong kong", "hongkong", "홍콩")),
-        ("호주", ("australia", "호주", "sydney", "melbourne", "brisbane", "perth", "adelaide")),
+        ("호주", ("australia", "호주", "sydney", "melbourne", "brisbane", "perth", "adelaide", "gold coast")),
         ("뉴질랜드", ("new zealand", "뉴질랜드", "auckland", "wellington")),
-        ("영국", ("united kingdom", "great britain", "britain", "영국", "england", "scotland", "wales", "london", "glasgow", "manchester", "liverpool")),
+        ("영국", ("united kingdom", "great britain", "britain", "영국", "england", "scotland", "wales", "london", "glasgow", "manchester", "liverpool", "bristol", "leeds", "reading")),
         ("독일", ("germany", "독일", "berlin", "hamburg", "munich")),
         ("프랑스", ("france", "프랑스", "paris", "lyon")),
         ("스페인", ("spain", "스페인", "barcelona", "madrid")),
@@ -277,7 +306,7 @@ def _guess_region(text: str) -> str:
         ("헝가리", ("hungary", "헝가리", "budapest")),
         ("오스트리아", ("austria", "오스트리아", "vienna")),
         ("아일랜드", ("ireland", "아일랜드", "dublin")),
-        ("미국", ("united states", "usa", "u.s.a.", "미국", "new york", "california", "los angeles", "chicago", "texas")),
+        ("미국", ("united states", "usa", "u.s.a.", "미국", "new york", "california", "los angeles", "chicago", "texas", "miami", "austin", "las vegas", "san francisco")),
         ("캐나다", ("canada", "캐나다", "toronto", "montreal", "vancouver")),
     ]
     for label, tokens in groups:
