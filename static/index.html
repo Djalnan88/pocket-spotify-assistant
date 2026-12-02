@@ -189,7 +189,7 @@ function renderConcertTracks(data) {
       const label=document.createElement("label");label.style.cssText="display:flex;gap:9px;align-items:flex-start;padding:7px 0;border-bottom:1px solid var(--line)";
       const box=document.createElement("input");box.type="checkbox";box.style.width="auto";box.checked=song.status==="matched";box.disabled=!selectable;
       if(selectable&&track?.uri){box.dataset.uri=track.uri;selectableTracks.push({uri:track.uri,name:track.name,artist_names:track.artist_names,album_image:track.album_image||null,album:track.album||""});checks.push(box);}
-      const text=document.createElement("span");text.textContent=(song.status==="matched"?"": "["+(song.status==="review"?"확인 필요":"Spotify 미검색")+"] ")+song.title+" — "+(track?.name||"");
+      const text=document.createElement("span");text.textContent=(song.status==="matched"?"": "["+(song.status==="review"?"확인 필요":"Spotify 미검색")+"] ")+song.title+" — "+(track?.name||"")+(track?.artist_names?" · "+track.artist_names:"");
       label.append(box,text);area.append(label);
     });
     if(perf.setlist_url){const link=document.createElement("a");link.href=perf.setlist_url;link.target="_blank";link.rel="noopener";link.textContent="setlist.fm 원본 보기";area.append(link);}
