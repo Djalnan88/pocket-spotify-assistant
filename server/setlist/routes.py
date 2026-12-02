@@ -105,42 +105,6 @@ async def _search_artist_candidates(artist: str, year: int | None):
 
 
 
-async def _search_artist_candidates(artist: str, year: int | None):
-    """Fetch every available artist/year search page and return deduplicated setlists."""
-    params: dict[str, Any] = {"artistName": artist}
-    if year:
-        params["year"] = year
-
-    candidates: dict[str, dict[str, Any]] = {}
-    # setlist.fm exposes paginated search results. Twenty pages is the API's
-    # documented upper bound and avoids silently dropping later performances.
-    for page in range(1, 21):
-        try:
-            result = await setlist_get("/search/setlists", {**params, "p": page})
-        except HTTPException as exc:
-            if exc.status_code == 404:
-                break
-            raise
-        items = _as_setlist_list(result.get("setlist"))
-        for item in items:
-            item_id = str(item.get("id") or "")
-            if item_id:
-                candidates[item_id] = item
-        total = int(result.get("total") or 0)
-        if not items or page * len(items) >= total:
-            break
-
-    def date_key(item: dict[str, Any]):
-        try:
-            return datetime.strptime(str(item.get("eventDate") or ""), "%d-%m-%Y")
-        except ValueError:
-            return datetime.min
-
-    ranked = sorted(candidates.values(), key=date_key, reverse=True)
-    return [summarize_setlist(item) for item in ranked[:30]]
-
-
-
 class ConcertSearchRequest(BaseModel):
     artist: str = Field(min_length=1, max_length=100)
     year: int | None = Field(default=None, ge=1950, le=2100)
