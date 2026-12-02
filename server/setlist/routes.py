@@ -61,36 +61,12 @@ async def get_setlist(setlist_id: str):
 
 
 
-@router.get("/{setlist_id}")
-async def get_setlist(setlist_id: str):
-    """Fetch a complete setlist and preserve the original song order."""
-    if not setlist_id or len(setlist_id) > 32:
-        raise HTTPException(status_code=422, detail="셋리스트 정보가 올바르지 않습니다.")
-    item = await setlist_get(f"/setlist/{setlist_id}")
-    return {
-        **summarize_setlist(item),
-        "songs": extract_songs(item),
-        "source_url": item.get("url") or "https://www.setlist.fm/",
-        "attribution": "https://www.setlist.fm/",
-    }
-
-
-
 def _as_setlist_list(value: Any) -> list[dict[str, Any]]:
     if isinstance(value, list):
         return value
     if isinstance(value, dict):
         return [value]
     return []
-
-
-def _normalise_name(value: str) -> str:
-    """Backward-compatible helper used by existing tests."""
-    return normalize_name(value)
-
-
-def _belongs_to_festival(item: dict[str, Any], festival_name: str) -> bool:
-    return score_festival_match(item, festival_name) >= 0.86
 
 
 async def _search_artist_candidates(artist: str, year: int | None):
