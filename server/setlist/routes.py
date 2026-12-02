@@ -88,7 +88,9 @@ async def _search_artist_candidates(artist: str, year: int | None):
         items = _as_setlist_list(result.get("setlist"))
         for item in items:
             item_id = str(item.get("id") or "")
-            if item_id:
+            # Search results can include performances with no recorded setlist.
+            # Only show concerts that contain at least one usable song.
+            if item_id and extract_songs(item):
                 candidates[item_id] = item
         total = int(result.get("total") or 0)
         if not items or page * len(items) >= total:
