@@ -276,17 +276,17 @@ def _guess_region(text: str) -> str:
     """Classify a country using the actual venue/address."""
     value = text.casefold()
     groups = [
-        ("대한민국", ("대한민국", "south korea", "republic of korea", "korea", "서울", "인천", "부산", "대구", "대전", "광주", "울산", "세종", "제주", "수원", "송도", "고양", "춘천", "전주", "포항")),
-        ("일본", ("japan", "일본", "tokyo", "osaka", "sapporo", "chiba", "ibaraki", "nagoya", "fuji", "kyoto", "fukuoka", "yokohama")),
-        ("대만", ("taiwan", "대만", "taipei", "kaohsiung", "taichung", "tainan")),
-        ("태국", ("thailand", "태국", "bangkok", "pattaya")),
+        ("대한민국", ("대한민국", "south korea", "republic of korea", "korea", "서울", "인천", "인천광역시", "부산", "대구", "대전", "광주", "울산", "세종", "제주", "수원", "송도", "연수구", "고양", "춘천", "전주", "포항")),
+        ("일본", ("japan", "일본", "tokyo", "osaka", "sapporo", "chiba", "ibaraki", "nagoya", "fuji", "kyoto", "fukuoka", "yokohama", "kyoto", "fukuoka", "yokohama")),
+        ("대만", ("taiwan", "대만", "taipei", "kaohsiung", "taichung", "tainan", "tainan")),
+        ("태국", ("thailand", "태국", "bangkok", "pattaya", "pattaya")),
         ("싱가포르", ("singapore", "싱가포르")),
         ("인도네시아", ("indonesia", "인도네시아", "jakarta", "bali")),
         ("중국", ("china", "중국", "beijing", "shanghai")),
         ("홍콩", ("hong kong", "hongkong", "홍콩")),
-        ("호주", ("australia", "호주", "sydney", "melbourne", "brisbane", "perth", "adelaide", "gold coast")),
+        ("호주", ("australia", "호주", "sydney", "melbourne", "brisbane", "perth", "adelaide", "gold coast", "gold coast")),
         ("뉴질랜드", ("new zealand", "뉴질랜드", "auckland", "wellington")),
-        ("영국", ("united kingdom", "great britain", "britain", "영국", "england", "scotland", "wales", "london", "glasgow", "manchester", "liverpool", "bristol", "leeds", "reading")),
+        ("영국", ("united kingdom", "great britain", "britain", "영국", "england", "scotland", "wales", "london", "glasgow", "manchester", "liverpool", "bristol", "leeds", "reading", "bristol", "leeds", "reading")),
         ("독일", ("germany", "독일", "berlin", "hamburg", "munich")),
         ("프랑스", ("france", "프랑스", "paris", "lyon")),
         ("스페인", ("spain", "스페인", "barcelona", "madrid")),
@@ -306,7 +306,7 @@ def _guess_region(text: str) -> str:
         ("헝가리", ("hungary", "헝가리", "budapest")),
         ("오스트리아", ("austria", "오스트리아", "vienna")),
         ("아일랜드", ("ireland", "아일랜드", "dublin")),
-        ("미국", ("united states", "usa", "u.s.a.", "미국", "new york", "california", "los angeles", "chicago", "texas", "miami", "austin", "las vegas", "san francisco")),
+        ("미국", ("united states", "usa", "u.s.a.", "미국", "new york", "california", "los angeles", "chicago", "texas", "miami", "austin", "las vegas", "san francisco", "miami", "austin", "las vegas", "san francisco")),
         ("캐나다", ("canada", "캐나다", "toronto", "montreal", "vancouver")),
     ]
     for label, tokens in groups:
