@@ -1,6 +1,7 @@
 """Indistreet festival timetable scraper for Next.js RSC pages."""
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from difflib import SequenceMatcher
@@ -194,11 +195,60 @@ class _ProgramLinkParser(HTMLParser):
             self._heading = None
 
 
+class _PageTextParser(HTMLParser):
+    """Collect visible text and metadata from an Indistreet detail page."""
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.text_parts: list[str] = []
+        self.meta: dict[str, str] = {}
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "meta":
+            values = dict(attrs)
+            key = values.get("property") or values.get("name")
+            content = values.get("content")
+            if key and content:
+                self.meta[key.casefold()] = content
+
+    def handle_data(self, data):
+        value = data.strip()
+        if value:
+            self.text_parts.append(value)
+
+
+def _extract_program_location(html: str) -> str:
+    """Extract the actual venue/address from the detail page's location section."""
+    parser = _PageTextParser()
+    parser.feed(html)
+    text = " ".join(" ".join(parser.text_parts).split())
+
+    # The detail page has a dedicated 장소 / Location / Venue section.
+    patterns = (
+        r"(?:장소|Location|Venue)\s*[:：]?\s*(.{3,240}?)(?=\s*(?:소개|About|라인업|Lineup|타임테이블|Timetable|스테이지|Stages)\b|$)",
+        r"(?:장소|Location|Venue)\s*[:：]?\s*(.{3,160})",
+    )
+    for pattern in patterns:
+        match = re.search(pattern, text, re.IGNORECASE)
+        if match:
+            location = match.group(1).strip(" ·|,")
+            if location:
+                return location
+
+    for key in ("og:description", "description"):
+        value = parser.meta.get(key, "")
+        if value:
+            match = re.search(r"(?:Venue|Location|장소)\s*[:：]?\s*([^|·]+)", value, re.IGNORECASE)
+            if match:
+                return match.group(1).strip()
+    return ""
+
+
 def _guess_region(text: str) -> str:
-    """Best-effort region classification from event title and URL."""
+    """Classify a country using the actual venue/address."""
     value = text.casefold()
     groups = [
-        ("일본", ("japan", "일본", "tokyo", "osaka", "sapporo", "fuji", "chiba", "ibaraki", "nagoya")),
+        ("대한민국", ("대한민국", "south korea", "republic of korea", "korea", "서울", "인천", "부산", "대구", "대전", "광주", "울산", "세종", "제주", "수원", "송도", "고양", "춘천", "전주", "포항")),
+        ("일본", ("japan", "일본", "tokyo", "osaka", "sapporo", "chiba", "ibaraki", "nagoya", "fuji")),
         ("대만", ("taiwan", "대만", "taipei", "kaohsiung", "taichung")),
         ("태국", ("thailand", "태국", "bangkok")),
         ("싱가포르", ("singapore", "싱가포르")),
@@ -207,7 +257,7 @@ def _guess_region(text: str) -> str:
         ("홍콩", ("hong kong", "hongkong", "홍콩")),
         ("호주", ("australia", "호주", "sydney", "melbourne", "brisbane", "perth", "adelaide")),
         ("뉴질랜드", ("new zealand", "뉴질랜드", "auckland", "wellington")),
-        ("영국", ("united kingdom", "uk", "britain", "영국", "england", "scotland", "wales", "london", "glasgow", "manchester")),
+        ("영국", ("united kingdom", "great britain", "britain", "영국", "england", "scotland", "wales", "london", "glasgow", "manchester", "liverpool")),
         ("독일", ("germany", "독일", "berlin", "hamburg", "munich")),
         ("프랑스", ("france", "프랑스", "paris", "lyon")),
         ("스페인", ("spain", "스페인", "barcelona", "madrid")),
@@ -220,20 +270,38 @@ def _guess_region(text: str) -> str:
         ("스위스", ("switzerland", "스위스", "zurich")),
         ("이탈리아", ("italy", "이탈리아", "rome", "milan")),
         ("포르투갈", ("portugal", "포르투갈", "lisbon")),
-        ("체코", ("czech", "체코", "prague")),
+        ("체코", ("czech republic", "czechia", "체코", "prague")),
         ("폴란드", ("poland", "폴란드", "warsaw")),
         ("크로아티아", ("croatia", "크로아티아", "zagreb")),
         ("세르비아", ("serbia", "세르비아", "belgrade")),
         ("헝가리", ("hungary", "헝가리", "budapest")),
         ("오스트리아", ("austria", "오스트리아", "vienna")),
         ("아일랜드", ("ireland", "아일랜드", "dublin")),
-        ("미국", ("united states", "usa", "미국", "new york", "california", "los angeles", "chicago", "texas")),
+        ("미국", ("united states", "usa", "u.s.a.", "미국", "new york", "california", "los angeles", "chicago", "texas")),
         ("캐나다", ("canada", "캐나다", "toronto", "montreal", "vancouver")),
     ]
     for label, tokens in groups:
-        if any(token in value for token in tokens):
-            return label
+        for token in tokens:
+            if token.isascii() and len(token) <= 3:
+                if re.search(rf"\b{re.escape(token)}\b", value):
+                    return label
+            elif token in value:
+                return label
     return "지역 정보 없음"
+
+
+async def _fetch_program_location(client: httpx.AsyncClient, url: str, semaphore: asyncio.Semaphore) -> str:
+    """Fetch one detail page and extract its actual venue/address."""
+    async with semaphore:
+        try:
+            response = await client.get(url)
+            if response.is_error or len(response.content) > MAX_HTML_BYTES:
+                return ""
+            if response.url.host not in INDISTREET_HOSTS:
+                return ""
+            return _extract_program_location(response.text)
+        except httpx.HTTPError:
+            return ""
 
 
 class IndistreetFestivalSearchRequest(BaseModel):
@@ -281,17 +349,34 @@ async def search_indistreet_festivals(payload: IndistreetFestivalSearchRequest):
         normalized = re.sub(r"[^a-z0-9가-힣]", "", title.casefold())
         if query and query not in normalized and normalized not in query and SequenceMatcher(None, query, normalized).ratio() < 0.35:
             continue
-        region = _guess_region(haystack)
-        if payload.region and payload.region not in region and payload.region not in haystack:
-            continue
         program_url = item["program_url"]
         candidates.append({
             "festival_name": title,
             "program_url": program_url,
             "timetable_url": program_url + "/timetable",
-            "region": region,
+            "region": "지역 정보 없음",
+            "location": "",
             "year": payload.year,
         })
+
+    # Read actual venue information from each detail page before applying
+    # the country filter. Limit concurrency to avoid overloading Indistreet.
+    if candidates:
+        semaphore = asyncio.Semaphore(8)
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(15.0), follow_redirects=True,
+            headers={"User-Agent": "PocketSpotifyAssistant/0.7"},
+        ) as detail_client:
+            locations = await asyncio.gather(*(
+                _fetch_program_location(detail_client, item["program_url"], semaphore)
+                for item in candidates
+            ))
+        for item, location in zip(candidates, locations):
+            item["location"] = location
+            item["region"] = _guess_region(location) if location else "지역 정보 없음"
+
+    if payload.region:
+        candidates = [item for item in candidates if item["region"] == payload.region]
     candidates.sort(key=lambda item: (item["region"], item["festival_name"].casefold()))
     return {
         "year": payload.year,
@@ -299,5 +384,5 @@ async def search_indistreet_festivals(payload: IndistreetFestivalSearchRequest):
         "candidates": candidates[:100],
         "source": "Indistreet",
         "source_url": index_url,
-        "note": "지역은 프로그램 제목과 URL에서 추정한 값이며, 지역 정보가 없는 행사는 별도 표시됩니다.",
+        "note": "지역은 각 페스티벌 상세 페이지의 실제 개최 장소를 기준으로 분류합니다. 장소를 확인할 수 없는 행사는 지역 정보 없음으로 표시됩니다.",
     }
