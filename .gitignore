@@ -30,3 +30,13 @@ Thumbs.db
 build/
 dist/
 *.egg-info/
+
+# Runtime data, local databases, and logs
+.envrc
+*.db
+*.sqlite
+*.sqlite3
+*.log
+instance/
+data/
+secrets/
