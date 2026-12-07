@@ -252,6 +252,18 @@ async function preparePlaylist() {
 const createButton=document.createElement("button");
 createButton.textContent="저장 전 미리보기";createButton.onclick=preparePlaylist;
 $("draftStatus").after(createButton);
+
+// 입력 중 Enter 키로 해당 단계의 기본 동작을 실행합니다.
+function submitOnEnter(input, button) {
+  input.addEventListener("keydown", event => {
+    if (event.key !== "Enter" || event.isComposing) return;
+    event.preventDefault();
+    if (!button.disabled) button.click();
+  });
+}
+submitOnEnter($("concertArtist"), $("searchConcertBtn"));
+submitOnEnter($("playlistName"), createButton);
+submitOnEnter($("playlistDescription"), createButton);
 async function loadStatus(){
   try{
     const data=await api("/auth/status");
