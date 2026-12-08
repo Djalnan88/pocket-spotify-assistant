@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from server.spotify.client import spotify_get
-from server.services.playlist_builder import create_private_playlist
+from server.services.playlist_builder import append_tracks_to_playlist, create_private_playlist
 
 router = APIRouter(prefix="/spotify", tags=["spotify"])
 TRACK_URI_RE = re.compile(r"^spotify:track:[A-Za-z0-9]+$")
@@ -157,3 +157,33 @@ async def confirm_playlist(request: Request, draft: PlaylistDraft):
         "message": "Private playlist created and tracks added in the submitted order.",
         **created,
     }
+
+
+
+class PlaylistAppendDraft(BaseModel):
+    tracks: list[TrackSelection] = Field(min_length=1, max_length=500)
+
+
+@router.post("/playlists/{playlist_id}/items")
+async def append_to_playlist(request: Request, playlist_id: str, draft: PlaylistAppendDraft):
+    """Append new tracks to an existing playlist without replacing its contents."""
+    if not re.fullmatch(r"[A-Za-z0-9]+", playlist_id):
+        raise HTTPException(status_code=422, detail="플레이리스트 정보가 올바르지 않습니다.")
+    invalid = [track.uri for track in draft.tracks if not TRACK_URI_RE.fullmatch(track.uri)]
+    if invalid:
+        raise HTTPException(
+            status_code=422,
+            detail={"message": "추가할 곡 정보가 올바르지 않습니다.", "invalid_uris": invalid[:10]},
+        )
+    try:
+        result = await append_tracks_to_playlist(
+            request, playlist_id=playlist_id, track_uris=[track.uri for track in draft.tracks]
+        )
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail="기존 플레이리스트에 곡을 추가하지 못했습니다. Spotify 계정과 플레이리스트 권한을 확인해 주세요.",
+        ) from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail="Spotify 플레이리스트 작업 중 문제가 발생했습니다. 잠시 후 다시 시도해 주세요.") from exc
+    return {"added": True, "id": playlist_id, **result}
