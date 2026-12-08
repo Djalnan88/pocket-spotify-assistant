@@ -59,3 +59,21 @@ async def create_private_playlist(
         "spotify_url": (playlist.get("external_urls") or {}).get("spotify"),
         "track_count": len(track_uris),
     }
+
+
+
+async def append_tracks_to_playlist(
+    request,
+    *,
+    playlist_id: str,
+    track_uris: list[str],
+) -> dict[str, Any]:
+    """Append tracks to an existing playlist in batches of at most 100."""
+    for start in range(0, len(track_uris), 100):
+        batch = track_uris[start : start + 100]
+        await spotify_post(
+            request,
+            f"/playlists/{playlist_id}/items",
+            {"uris": batch},
+        )
+    return {"track_count_added": len(track_uris)}
