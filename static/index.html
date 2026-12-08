@@ -290,9 +290,10 @@ function renderConcertTracks(data) {
       $("playlistName").value=addedConcerts.map(item=>item.artist).join(", ")+" Setlist";
     }
     if(!playlistDescriptionManuallyEdited){
+      // Spotify description rendering may collapse line breaks, so separate shows explicitly.
       $("playlistDescription").value=addedConcerts.map(item=>
         item.artist+" · "+item.venue+" · "+item.event_date
-      ).join("\n");
+      ).join("  |  ").slice(0,300);
     }
     renderTracks();previewReady=false;$("previewArea").replaceChildren();
     setStatus("draftStatus",newTracks.length+"곡을 추가했습니다. 현재 총 "+selectedTracks.length+"곡입니다.","ok");
