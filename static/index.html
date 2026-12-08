@@ -88,6 +88,11 @@ for(let year=new Date().getFullYear()+1;year>=2000;year--){
 }
 let selectedTracks = [];
 let currentConcert = null;
+let addedConcerts = [];
+let createdPlaylistId = null;
+let savedTrackCount = 0;
+let playlistNameManuallyEdited = false;
+let playlistDescriptionManuallyEdited = false;
 let previewReady = false;
 
 function renderConcertCandidates(data) {
@@ -118,7 +123,7 @@ async function loadConcertSetlist(artist,candidate) {
   setStatus("concertStatus","선택한 공연의 곡을 Spotify와 매칭하는 중…");
   try {
     const data=await api("/setlists/concert/selected-preview",{method:"POST",body:JSON.stringify({artist,setlist_id:candidate.id})});
-    currentConcert={artist,event_date:candidate.event_date||"",source_url:candidate.url||"https://www.setlist.fm/"};
+    currentConcert={artist,event_date:candidate.event_date||"",venue:candidate.venue||"공연장 미상",source_url:candidate.url||"https://www.setlist.fm/"};
     renderConcertTracks(data);
     setStatus("concertStatus","공연 셋리스트 매칭이 완료됐습니다. 포함할 곡을 확인하세요.","ok");
   } catch(err){setStatus("concertStatus",err.message,"error");}
@@ -275,12 +280,19 @@ function renderConcertTracks(data) {
       setStatus("draftStatus","추가할 곡을 선택해 주세요.","error");
       return;
     }
-    const hadExistingTracks=selectedTracks.length>0;
     selectedTracks.push(...newTracks);
-    if(!hadExistingTracks){
-      const year=(currentConcert.event_date||"").match(/\d{4}/)?.[0]||"";
-      $("playlistName").value=currentConcert.artist+(year?" "+year:"")+" Setlist";
-      $("playlistDescription").value=currentConcert.artist+"의 "+(currentConcert.event_date||"공연")+" setlist.fm 셋리스트와 Spotify 매칭 결과로 구성한 플레이리스트. Source: "+(currentConcert.source_url||"https://www.setlist.fm/")+" | Setlists: https://www.setlist.fm/";
+    addedConcerts.push({
+      artist:currentConcert.artist,
+      venue:currentConcert.venue||"공연장 미상",
+      event_date:currentConcert.event_date||"날짜 미상"
+    });
+    if(!playlistNameManuallyEdited){
+      $("playlistName").value=addedConcerts.map(item=>item.artist).join(", ")+" Setlist";
+    }
+    if(!playlistDescriptionManuallyEdited){
+      $("playlistDescription").value=addedConcerts.map(item=>
+        item.artist+" · "+item.venue+" · "+item.event_date
+      ).join("\n");
     }
     renderTracks();previewReady=false;$("previewArea").replaceChildren();
     setStatus("draftStatus",newTracks.length+"곡을 추가했습니다. 현재 총 "+selectedTracks.length+"곡입니다.","ok");
@@ -290,18 +302,29 @@ function renderConcertTracks(data) {
 }
 
 $("loginBtn").onclick=()=>{location.href="/auth/login";};
-$("playlistName").addEventListener("input",()=>{previewReady=false;$("previewArea").replaceChildren();});
-$("playlistDescription").addEventListener("input",()=>{previewReady=false;$("previewArea").replaceChildren();});
+$("playlistName").addEventListener("input",()=>{playlistNameManuallyEdited=true;previewReady=false;$("previewArea").replaceChildren();});
+$("playlistDescription").addEventListener("input",()=>{playlistDescriptionManuallyEdited=true;previewReady=false;$("previewArea").replaceChildren();});
 async function confirmPlaylist() {
   if(!previewReady)return;
   const payload=playlistPayload();
-  if(!window.confirm(payload.name+" 플레이리스트를 비공개로 생성할까요? ("+payload.tracks.length+"곡)"))return;
+  const pendingTracks=createdPlaylistId?payload.tracks.slice(savedTrackCount):payload.tracks;
+  if(!pendingTracks.length){setStatus("draftStatus","새로 추가할 곡이 없습니다.","error");return;}
+  const actionText=createdPlaylistId?"기존 플레이리스트에 "+pendingTracks.length+"곡을 추가할까요?":"새 플레이리스트를 비공개로 생성할까요? ("+payload.tracks.length+"곡)";
+  if(!window.confirm(payload.name+" — "+actionText))return;
   previewReady=false;
   setStatus("draftStatus","Spotify 플레이리스트를 생성하는 중…");
   try{
-    const data=await api("/spotify/playlists/confirm",{method:"POST",body:JSON.stringify(payload)});
-    setStatus("draftStatus","플레이리스트 생성 완료!","ok");
-    const link=document.createElement("a");link.href=data.spotify_url||("https://open.spotify.com/playlist/"+data.id);link.target="_blank";link.rel="noopener";link.textContent=data.name+" 열기";
+    let data;
+    if(createdPlaylistId){
+      data=await api("/spotify/playlists/"+encodeURIComponent(createdPlaylistId)+"/items",{method:"POST",body:JSON.stringify({tracks:pendingTracks})});
+      savedTrackCount=payload.tracks.length;
+      setStatus("draftStatus",pendingTracks.length+"곡을 기존 플레이리스트에 추가했습니다.","ok");
+    }else{
+      data=await api("/spotify/playlists/confirm",{method:"POST",body:JSON.stringify(payload)});
+      createdPlaylistId=data.id;savedTrackCount=payload.tracks.length;
+      setStatus("draftStatus","플레이리스트 생성 완료! 이후 추가하는 곡은 이 플레이리스트에 이어서 추가됩니다.","ok");
+    }
+    const link=document.createElement("a");link.href=data.spotify_url||("https://open.spotify.com/playlist/"+(data.id||createdPlaylistId));link.target="_blank";link.rel="noopener";link.textContent=(data.name||payload.name)+" 열기";
     $("previewArea").replaceChildren(link);
   }catch(err){setStatus("draftStatus",err.message+" Spotify 계정을 확인해 주세요.","error");}
 }
