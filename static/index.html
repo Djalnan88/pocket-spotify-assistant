@@ -179,35 +179,84 @@ function renderTracks() {
 }
 function renderConcertTracks(data) {
   const area=$("concertTrackResults");area.replaceChildren();
-  const matched=data.matched_tracks||[];
+  const matchedCount=(data.matched_tracks||[]).length;
   const reviewCount=(data.needs_review||[]).length;
   const missingCount=(data.missing_tracks||[]).length;
   const summary=document.createElement("p");summary.className="status";
-  summary.textContent="자동 매칭 "+matched.length+"곡 · 확인 필요 "+reviewCount+"곡 · Spotify 검색 결과 없음 "+missingCount+"곡. 확인 필요/누락 곡은 자동 포함하지 않습니다.";area.append(summary);
-  const selectableTracks=[];
-  const checks=[];
+  summary.textContent="자동 매칭 "+matchedCount+"곡 · 확인 필요 "+reviewCount+"곡 · Spotify 검색 결과 없음 "+missingCount+"곡. 미검색 곡은 직접 검색해 추가할 수 있습니다.";area.append(summary);
+  const songEntries=[];
+
   (data.performances||[]).forEach(perf=>{
     const heading=document.createElement("h3");heading.textContent=perf.artist+(perf.event_date?" · "+perf.event_date:"");area.append(heading);
     if(perf.status!=="found")return;
     (perf.songs||[]).forEach(song=>{
       const selectable=song.status==="matched"||song.status==="review";
       const track=song.status==="matched"?song:song.candidate;
-      const label=document.createElement("label");label.style.cssText="display:flex;gap:9px;align-items:flex-start;padding:7px 0;border-bottom:1px solid var(--line)";
+      const entry={track:selectable?track:null,checkbox:null};
+      const row=document.createElement("div");row.style.cssText="padding:9px 0;border-bottom:1px solid var(--line)";
+      const label=document.createElement("label");label.style.cssText="display:flex;gap:9px;align-items:flex-start";
       const box=document.createElement("input");box.type="checkbox";box.style.width="auto";box.checked=song.status==="matched";box.disabled=!selectable;
-      if(selectable&&track?.uri){box.dataset.uri=track.uri;selectableTracks.push({uri:track.uri,name:track.name,artist_names:track.artist_names,album_image:track.album_image||null,album:track.album||""});checks.push(box);}
-      const text=document.createElement("span");text.textContent=(song.status==="matched"?"": "["+(song.status==="review"?"확인 필요":"Spotify 미검색")+"] ")+song.title+" — "+(track?.name||"")+(track?.artist_names?" · "+track.artist_names:"");
-      label.append(box,text);area.append(label);
+      entry.checkbox=box;
+      const text=document.createElement("span");
+      const statusLabel=song.status==="matched"?"":song.status==="review"?"[확인 필요] ":"[Spotify 미검색] ";
+      text.textContent=statusLabel+song.title+" — "+(track?.name||"")+(track?.artist_names?" · "+track.artist_names:"");
+      label.append(box,text);row.append(label);
+
+      if(song.status==="missing"){
+        const searchButton=document.createElement("button");searchButton.type="button";searchButton.className="secondary";
+        searchButton.textContent="Spotify에서 검색";searchButton.style.margin="8px 0 0 26px";
+        const searchArea=document.createElement("div");searchArea.style.cssText="margin:8px 0 0 26px";
+        searchButton.onclick=async()=>{
+          searchButton.disabled=true;searchButton.textContent="검색 중…";searchArea.replaceChildren();
+          try{
+            const query=song.title+" "+(song.artist||perf.artist);
+            const result=await api("/spotify/search?q="+encodeURIComponent(query)+"&limit=10&market=KR");
+            if(!result.tracks?.length){
+              const message=document.createElement("p");message.className="status";message.textContent="Spotify에서 검색 결과를 찾지 못했습니다.";searchArea.append(message);return;
+            }
+            const select=document.createElement("select");select.style.marginTop="4px";
+            const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent="추가할 곡을 선택하세요";select.append(placeholder);
+            result.tracks.forEach((item,index)=>{
+              const option=document.createElement("option");option.value=String(index);
+              option.textContent=item.name+" — "+item.artist_names+(item.album?" · "+item.album:"");select.append(option);
+            });
+            const choose=document.createElement("button");choose.type="button";choose.textContent="이 곡으로 추가";choose.style.margin="8px 0 0 8px";choose.disabled=true;
+            select.onchange=()=>{choose.disabled=!select.value;};
+            choose.onclick=()=>{
+              const chosen=result.tracks[Number(select.value)];
+              if(!chosen)return;
+              entry.track={uri:chosen.uri,name:chosen.name,artist_names:chosen.artist_names,album_image:chosen.album_image||null,album:chosen.album||""};
+              box.disabled=false;box.checked=true;
+              text.textContent="[직접 선택] "+song.title+" — "+chosen.name+" · "+chosen.artist_names;
+              searchArea.replaceChildren();
+              searchButton.textContent="다른 곡으로 변경";
+              setStatus("concertStatus","'"+song.title+"'을(를) Spotify 곡으로 추가했습니다.","ok");
+            };
+            searchArea.append(select,choose);
+          }catch(err){
+            const message=document.createElement("p");message.className="status error";message.textContent=err.message;searchArea.append(message);
+          }finally{searchButton.disabled=false;if(searchButton.textContent==="검색 중…")searchButton.textContent="Spotify에서 검색";}
+        };
+        row.append(searchButton,searchArea);
+      }
+      songEntries.push(entry);area.append(row);
     });
     if(perf.setlist_url){const link=document.createElement("a");link.href=perf.setlist_url;link.target="_blank";link.rel="noopener";link.textContent="setlist.fm 원본 보기";area.append(link);}
   });
+
   const controls=document.createElement("div");controls.className="row";controls.style.margin="12px 0";
   const all=document.createElement("button");all.type="button";all.className="secondary";all.textContent="곡 전체 선택";
   const none=document.createElement("button");none.type="button";none.className="secondary";none.textContent="곡 전체 해제";
-  all.onclick=()=>checks.forEach(box=>box.checked=true);none.onclick=()=>checks.forEach(box=>box.checked=false);controls.append(all,none);area.append(controls);
+  all.onclick=()=>songEntries.forEach(entry=>{if(entry.track)entry.checkbox.checked=true;});
+  none.onclick=()=>songEntries.forEach(entry=>entry.checkbox.checked=false);
+  controls.append(all,none);area.append(controls);
+
   const add=document.createElement("button");add.textContent="선택한 곡을 플레이리스트 구성에 추가";
   add.onclick=()=>{
-    const chosen=new Set(checks.filter(box=>box.checked).map(box=>box.dataset.uri));
-    selectedTracks=selectableTracks.filter(track=>chosen.has(track.uri));
+    selectedTracks=songEntries.filter(entry=>entry.checkbox.checked&&entry.track?.uri).map(entry=>({
+      uri:entry.track.uri,name:entry.track.name,artist_names:entry.track.artist_names,
+      album_image:entry.track.album_image||null,album:entry.track.album||""
+    }));
     const year=(currentConcert.event_date||"").match(/\d{4}/)?.[0]||"";
     $("playlistName").value=currentConcert.artist+(year?" "+year:"")+" Setlist";
     $("playlistDescription").value=currentConcert.artist+"의 "+(currentConcert.event_date||"공연")+" setlist.fm 셋리스트와 Spotify 매칭 결과로 구성한 플레이리스트. Source: "+(currentConcert.source_url||"https://www.setlist.fm/")+" | Setlists: https://www.setlist.fm/";
@@ -215,7 +264,7 @@ function renderConcertTracks(data) {
     setStatus("draftStatus",selectedTracks.length+"곡을 셋리스트 순서대로 추가했습니다.","ok");
     $("playlistSummary").scrollIntoView({behavior:"smooth",block:"start"});
   };
-  add.disabled=!selectableTracks.length;area.append(add);
+  add.disabled=!songEntries.some(entry=>entry.track?.uri);area.append(add);
 }
 
 $("loginBtn").onclick=()=>{location.href="/auth/login";};
