@@ -267,15 +267,23 @@ function renderConcertTracks(data) {
 
   const add=document.createElement("button");add.textContent="선택한 곡을 플레이리스트 구성에 추가";
   add.onclick=()=>{
-    selectedTracks=songEntries.filter(entry=>entry.checkbox.checked&&entry.track?.uri).map(entry=>({
+    const newTracks=songEntries.filter(entry=>entry.checkbox.checked&&entry.track?.uri).map(entry=>({
       uri:entry.track.uri,name:entry.track.name,artist_names:entry.track.artist_names,
       album_image:entry.track.album_image||null,album:entry.track.album||""
     }));
-    const year=(currentConcert.event_date||"").match(/\d{4}/)?.[0]||"";
-    $("playlistName").value=currentConcert.artist+(year?" "+year:"")+" Setlist";
-    $("playlistDescription").value=currentConcert.artist+"의 "+(currentConcert.event_date||"공연")+" setlist.fm 셋리스트와 Spotify 매칭 결과로 구성한 플레이리스트. Source: "+(currentConcert.source_url||"https://www.setlist.fm/")+" | Setlists: https://www.setlist.fm/";
+    if(!newTracks.length){
+      setStatus("draftStatus","추가할 곡을 선택해 주세요.","error");
+      return;
+    }
+    const hadExistingTracks=selectedTracks.length>0;
+    selectedTracks.push(...newTracks);
+    if(!hadExistingTracks){
+      const year=(currentConcert.event_date||"").match(/\d{4}/)?.[0]||"";
+      $("playlistName").value=currentConcert.artist+(year?" "+year:"")+" Setlist";
+      $("playlistDescription").value=currentConcert.artist+"의 "+(currentConcert.event_date||"공연")+" setlist.fm 셋리스트와 Spotify 매칭 결과로 구성한 플레이리스트. Source: "+(currentConcert.source_url||"https://www.setlist.fm/")+" | Setlists: https://www.setlist.fm/";
+    }
     renderTracks();previewReady=false;$("previewArea").replaceChildren();
-    setStatus("draftStatus",selectedTracks.length+"곡을 셋리스트 순서대로 추가했습니다.","ok");
+    setStatus("draftStatus",newTracks.length+"곡을 추가했습니다. 현재 총 "+selectedTracks.length+"곡입니다.","ok");
     $("playlistSummary").scrollIntoView({behavior:"smooth",block:"start"});
   };
   add.disabled=!songEntries.some(entry=>entry.track?.uri);area.append(add);
