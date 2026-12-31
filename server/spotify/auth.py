@@ -117,7 +117,7 @@ async def callback(
         key="psa_session",
         value=session_id,
         httponly=True,
-        secure=False,  # Local HTTP development only; set True behind HTTPS.
+        secure=settings.app_env.lower() != "development",  # HTTPS on hosted deployments; HTTP locally.
         samesite="lax",
         max_age=60 * 60 * 24 * 7,
         path="/",
