@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: pocket-spotify-assistant
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn server.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: SPOTIFY_CLIENT_ID
+        sync: false
+      - key: SPOTIFY_CLIENT_SECRET
+        sync: false
+      - key: SPOTIFY_REDIRECT_URI
+        sync: false
+      - key: SETLISTFM_API_KEY
+        sync: false
+      - key: SPOTIFY_DEFAULT_PUBLIC
+        value: "false"
