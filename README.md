@@ -87,6 +87,28 @@ uvicorn server.main:app --reload
 
 Codespaces 등 프록시 환경에서 실행할 때는 해당 환경에서 앱에 접속할 수 있는 주소와 OAuth 콜백 주소가 일치하도록 설정해야 합니다. `SPOTIFY_REDIRECT_URI`와 Spotify Developer Dashboard에 등록한 Redirect URI는 반드시 동일해야 합니다.
 
+## Render 무료 배포
+
+이 저장소에는 Render Blueprint 설정(`render.yaml`)이 포함되어 있습니다.
+
+1. [Render](https://render.com/)에 로그인하고 GitHub 계정을 연결합니다.
+2. **New → Blueprint**에서 이 저장소의 `main` 브랜치를 선택합니다.
+3. Blueprint가 `render.yaml`을 읽어 Free Web Service를 생성하도록 진행합니다.
+4. Render 서비스의 Environment 설정에서 다음 값을 입력합니다.
+   - `SPOTIFY_CLIENT_ID`: Spotify Developer Dashboard의 Client ID
+   - `SPOTIFY_CLIENT_SECRET`: Spotify Developer Dashboard의 Client Secret
+   - `SPOTIFY_REDIRECT_URI`: `https://<Render 서비스 주소>/auth/callback`
+   - `SETLISTFM_API_KEY`: setlist.fm API 키
+5. Spotify Developer Dashboard의 앱 설정에 위 `SPOTIFY_REDIRECT_URI`를 Redirect URI로 정확히 등록합니다.
+6. 배포가 끝나면 `https://<Render 서비스 주소>/health`에 접속해 `{"status":"ok"}` 응답을 확인합니다.
+
+**중요**
+- 실제 API 키와 Client Secret은 GitHub에 커밋하지 말고 Render의 Environment 화면에만 입력하세요. `render.yaml`은 해당 값들을 저장소에 기록하지 않도록 설정되어 있습니다.
+- `SPOTIFY_REDIRECT_URI`는 Render에서 발급된 HTTPS 주소를 사용해야 하며, Spotify 대시보드에 등록한 값과 글자 단위로 일치해야 합니다.
+- 무료 서비스는 일정 시간 요청이 없으면 잠들 수 있어, 다시 접속할 때 첫 요청에 시작 대기 시간이 생길 수 있습니다.
+- 현재 OAuth 세션과 토큰은 서버 메모리에 저장됩니다. 서비스가 잠들거나 재시작되면 Spotify에 다시 연결해야 할 수 있습니다. 여러 인스턴스 운영은 지원하지 않습니다.
+- 무료 인스턴스의 파일 시스템은 영구 저장소가 아닙니다. 이 앱은 API 키나 플레이리스트 데이터를 파일로 저장하지 않지만, 서버 메모리에만 있는 로그인 세션은 재시작 후 유지되지 않습니다.
+
 ## 주요 API
 
 | Method | Path | 설명 |
